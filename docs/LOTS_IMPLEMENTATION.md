@@ -202,3 +202,22 @@ reconciliationPending est affiché comme un avertissement après départ déjà 
 Vérification : nouveaux tests exécutant le véritable module d’interface avec DOM et réponses callables simulés, plus contrôles de raccordement du client et les tests serveur existants. Résultat exact de CI consigné dans la PR après lecture. Ni navigateur réel, ni téléphone, ni émulateur, ni concurrence Firebase. Ce sous-lot ne modifie pas functions/, firestore.rules, les QR, les données maîtres ou les configurations Firebase.
 
 Aucun déploiement, migration, activation du mode expérimental ou fusion dans main. EXPLICIT_V1 reste réservé aux tests avant recette globale. Point de reprise : lot 06a seulement, dépendances de Flash Transmission après un départ ; ne pas reprendre 01–05 ni enchaîner tous les lots.
+
+
+## Lot 06a — dépendances de Flash Transmission après un départ
+
+Dans EXPLICIT_V1, les obligations M11 déjà attribuées restent figées. LEFT/REMOVED neutralise la ligne (excused) sans supprimer lieu, tentatives ni validations historiques. Les arrivants et personnes réintégrées après exemption ne sont pas ajoutés à une M11 engagée. Le nombre requis et la validation courante portent sur les participants encore requis. La sélection initiale explicite utilise maintenant participation ACTIVE, pas uid ; la gestion concurrente de cette activation historique reste un TODO séparé.
+
+Si un porteur part, le code attendu de chaque destinataire encore en attente est inchangé. Un autre membre encore requis, distinct du destinataire, devient porteur de secours. Les agents ayant déjà scanné leur poste sont privilégiés ; sinon la notification attend leur scan. Les codes de secours arrivent dans des notifications privées supplémentaires : ils ne remplacent pas flashM11.receivedCode. Une répétition ne recrée pas la notification ni son état non lu. Le départ du remplaçant entraîne une nouvelle réaffectation du même code. Les anciens codes déjà reçus ne sont pas effacés à distance.
+
+Les codes attendus et le journal privé de réaffectation restent sous admin/flashM11_agence ; aucune donnée secrète supplémentaire dans agencyMissions ou le journal public. Chrono, durée et activation d’origine sont conservés. Aucun recalcul rétroactif des scores personnels.
+
+Avec au moins deux participants encore requis, la mission se termine quand leurs validations sont faites ; une clôture par réconciliation utilise un reçu de bonus unique. Avec zéro ou un participant restant, M11 devient FAILED sans bonus, et Checkmate peut continuer avec son renseignement horaire. Une expiration réelle prime sur une réussite apparente. Les M11 terminales sont inchangées. Pause : aucune réaffectation ni récompense avant la reprise. La synchronisation relit la session active et refuse les données incohérentes plutôt que réinitialiser.
+
+Raccordement : départ/retrait et reprise, scan M11 avant/après, vérification d’expiration/réponse, nouveau callback syncFlashDeparturesOnPlayer. Contrôle de participation/propriété relu dans les transactions de scan/réponse. Les avertissements de réconciliation existants mentionnent maintenant Full Cell / Flash Transmission ; le nom fullCellPending reste un alias historique pour la liste d’agences à vérifier.
+
+Tests : vrais handlers et modules avec doublures Firestore ; callbacks explicitement exécutés. Résultats exacts consignés dans la PR après lecture des logs. Ni concurrence réelle, émulateur, navigateur ou téléphone. Le traitement conserve le chemin historique hors EXPLICIT_V1. La course d’initialisation M11, les délais des requêtes déjà en vol, les droits de lecture inter-agences et le routage explicite des QR restent à valider/corriger dans les lots dédiés. Un manque de joueurs AVANT activation reste le comportement NOT_ENOUGH_PLAYERS ; cette passe traite une M11 déjà active.
+
+Références consultées (3 octobre 2026) : https://firebase.google.com/docs/firestore/manage-data/transactions (lectures avant écritures, répétition des transactions) ; https://firebase.google.com/docs/functions/firestore-events (événements potentiellement répétés/désordonnés). Les sources décrivent les garanties Firebase, pas une preuve de validation réelle de notre jeu.
+
+Aucun déploiement, fusion dans main, migration ni donnée réelle modifiée. Le mode de test ne doit pas servir lors d’un événement avant recette globale. Prochaine passe : 06b, dépendances des contacts et renseignements après départ, à scinder mission par mission. Ne pas recommencer les lots précédents ni enchaîner toute la feuille de route.

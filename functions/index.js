@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const flashDepartures = require("./lib/flash-departures");
 const departureSupport = require("./lib/departures");
 const fullCell = require("./lib/full-cell");
 const crypto = require("crypto");
@@ -2637,6 +2638,8 @@ async function activateFlashTransmissionForAgency(
       ...doc.data()
     }));
 
+  const explicitPlayers = flashDepartures.activationPlayers(sessionSnap.data(), allPlayers);
+
   const claimedPlayers =
     allPlayers.filter(
       player => clean(player.uid)
@@ -2644,9 +2647,11 @@ async function activateFlashTransmissionForAgency(
 
   const players =
     (
-      claimedPlayers.length >= 2
-        ? claimedPlayers
-        : allPlayers
+      explicitPlayers !== null
+        ? explicitPlayers
+        : claimedPlayers.length >= 2
+          ? claimedPlayers
+          : allPlayers
     )
       .sort(
         (a, b) =>
@@ -3212,6 +3217,9 @@ async function ensureFlashExpiration(
   sessionId,
   agencyId
 ) {
+  const reconciled = await syncFlashDepartureDependencies(sessionId, agencyId);
+  if (reconciled.supported) return reconciled;
+
 
   const sessionRef =
     db.collection("sessions")
@@ -3554,6 +3562,8 @@ async function processFlashScan(
   player,
   locationId
 ) {
+  await syncFlashDepartureDependencies(sessionId, player.agencyId);
+
   const sessionRef =
     db.collection("sessions")
       .doc(sessionId);
@@ -3616,7 +3626,7 @@ async function processFlashScan(
   const flashGateAssignment =
     flashGateAssignments[playerId] || null;
 
-  if (!flashGateAssignment) {
+  if (!flashGateAssignment || flashGateAssignment.excused === true) {
     return null;
   }
 
@@ -3651,6 +3661,7 @@ async function processFlashScan(
 
   await db.runTransaction(
     async tx => {
+      await flashDepartures.assertActor({ tx, sessionRef, playerId, player, HttpsError });
       const [
         missionSnap,
         secretSnap
@@ -3765,7 +3776,7 @@ async function processFlashScan(
           assignments
         ).filter(
           row =>
-            row &&
+            row && row.excused !== true &&
             row.scanned
         ).length;
 
@@ -3935,6 +3946,7 @@ async function processFlashScan(
     );
   }
 
+  await syncFlashDepartureDependencies(sessionId, player.agencyId);
   return result;
 }
 
@@ -7802,6 +7814,11 @@ exports.submitMissionAnswer = onCall(async request => {
         player.agencyId
       );
 
+    if (expiration.supported && expiration.status === "COMPLETE") {
+      return { ok: true, status: "SUCCESS", complete: true,
+        validatedCount: expiration.validatedCount, required: expiration.required,
+        message: "Flash Transmission est déjà accomplie. La progression reste acquise." };
+    }
     if (expiration.expired) {
       return {
         ok: true,
@@ -7873,6 +7890,7 @@ exports.submitMissionAnswer = onCall(async request => {
 
     await db.runTransaction(
       async tx => {
+        await flashDepartures.assertActor({ tx, sessionRef, playerId, player, HttpsError });
         const [
           missionSnap,
           scoreSnap,
@@ -7914,7 +7932,7 @@ exports.submitMissionAnswer = onCall(async request => {
         const assignment =
           assignments[playerId];
 
-        if (!assignment) {
+        if (!assignment || assignment.excused === true) {
           throw new HttpsError(
             "failed-precondition",
             "Aucune affectation Flash."
@@ -8001,7 +8019,7 @@ exports.submitMissionAnswer = onCall(async request => {
             assignments
           ).filter(
             row =>
-              row &&
+              row && row.excused !== true &&
               row.validated
           ).length;
 
@@ -9261,8 +9279,24 @@ exports.redeemTerminalRecovery = onCall(terminalRecovery.redeem);
 // Lot 05b1: explicit departure APIs. UI is deliberately deferred to 05b2.
 const departures = departureSupport.createDepartureHandlers({
   db, Timestamp, HttpsError,
-  reconcileFullCell: (sessionId, agencyId) => syncFullCellForAgency(sessionId, agencyId)
+  reconcileFullCell: (sessionId, agencyId) => syncFullCellForAgency(sessionId, agencyId),
+  reconcileFlash: (sessionId, agencyId) => syncFlashDepartureDependencies(sessionId, agencyId)
 });
 exports.getParticipationRoster = onCall(departures.roster);
 exports.leaveSession = onCall(departures.leave);
 exports.removeParticipant = onCall(departures.remove);
+
+
+// Lot 06a: reconciliation never starts/restarts a Flash timer or changes its codes.
+async function syncFlashDepartureDependencies(sessionId, agencyId) {
+  return flashDepartures.sync({ db, sessionId, agencyId, mission: MISSION.M11,
+    checkmateEnabled: MISSION.M12.enabled !== false, Timestamp, HttpsError, gameElapsedMs });
+}
+exports.syncFlashDeparturesOnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (!flashDepartures.shouldSync(before, after)) return;
+  await syncFlashDepartureDependencies(event.params.sessionId, after.agencyId);
+});
