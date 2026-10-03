@@ -15,6 +15,7 @@ import { registerIntelAvailabilityCases } from './intel-availability-cases.mjs';
 import { registerScanRoutingCases } from './scan-routing-cases.mjs';
 import { registerLocationProofCases } from './location-proof-cases.mjs';
 import { registerQrProvisioningCases } from './location-qr-provisioning-cases.mjs';
+import { registerSessionCreationCases } from './session-creation-cases.mjs';
 const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));
 
 // Load the ACTUAL backend, not a copy of its algorithms.
@@ -99,7 +100,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning'].includes(name))return requireBackend(name);
+      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -199,3 +200,5 @@ registerScanRoutingCases({ test, assert, load, plain });
 registerLocationProofCases({ test, assert, load, plain });
 
 registerQrProvisioningCases({ test, assert, load, plain });
+
+registerSessionCreationCases({ test, assert, load, plain });
