@@ -1,0 +1,32 @@
+name: Departure checks (no deployment)
+on:
+  push:
+    branches: [feature/lot-05b-departures]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Inspect source boundaries (no application execution)
+        run: |
+          node - <<'NODE'
+          const fs=require('fs');
+          const s=fs.readFileSync('functions/index.js','utf8');
+          for(const m of s.matchAll(/exports\.(\w+)\s*=\s*(onCall|onDocument\w+)/g)) {
+            const end=s.indexOf('\nexports.',m.index+1);
+            const b=s.slice(m.index,end<0?s.length:end);
+            console.log('EXPORT',m[1],m[2], 'LINE',s.slice(0,m.index).split('\n').length,
+              'GUARDS',b.split('\n').filter(l=>/requireAuth|getOwnedPlayer|\.uid|playerId\s*=|sessionId\s*=/.test(l)).join(' | ').slice(0,2200));
+          }
+          const a=fs.readFileSync('public/app.js','utf8').split('\n');
+          for(let i=0;i<a.length;i++)if(/function renderPlayer|currentPlayer =|id="tab-|id="missions|terminalRecovery|SpyTerminalRecovery|playerUnsubs|\.onSnapshot/.test(a[i])) console.log('CLIENT',i+1,a[i]);
+          NODE
