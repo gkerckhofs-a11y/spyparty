@@ -16,8 +16,8 @@ Une réponse traite un seul sous-lot, avec code enregistré dans Git, tests rée
 | Lot | Périmètre limité | Critère principal |
 | --- | --- | --- |
 | 01 | Calcul pur du prorata | Module et tests, sans changement des gains réels. |
-| 02 | État de participation explicite | Un verrouillage d'écran ou un changement de terminal ne modifie pas l'effectif. |
-| 03 | Inscription selon les cartes et retardataires | 35 prévus / 32 inscrits = 32 participants ; pas de place héritant de la progression d'autrui. |
+| 02 | État de participation explicite | Un verrouillage d'écran ou un changement de terminal ne modifie pas l'effectif du modèle. |
+| 03 | Inscription selon les cartes et retardataires | Brancher le modèle sur les inscriptions serveur ; 35 prévus / 32 inscrits = 32 participants ; pas de progression d'autrui héritée. |
 | 04 | Récupération de terminal par l'organisateur | Reprise contrôlée, ancien terminal révoqué, progression et effectif inchangés. |
 | 05 | Retrait / démission et Full Cell | Historique conservé, pas de bonus répété ni de mission terminée rouverte. |
 | 06a | Départ pendant M11 | Réattribuer le code nécessaire sans réinitialiser codes, validations ou chrono. |
@@ -30,13 +30,14 @@ Une réponse traite un seul sous-lot, avec code enregistré dans Git, tests rée
 
 Les droits de lecture/écriture doivent être traités avec chaque API concernée ; la recette finale ne remplace pas ces contrôles. Une étape reste divisible si son périmètre est trop important. Les politiques d'effectif minimal et de redistribution gardent les limites du ticket #2.
 
-## Lot 01 — réalisé
+## Lot 01 — réalisé, non intégré
 
 - `functions/lib/scoring.js` : calcul personnel `points × 10 / participants`, score personnel brut conservé, bonus collectif non pondéré.
 - Capture immuable de la valeur brute, contribution, version de règle et effectif utilisé, sérialisable en JSON.
 - Refus des valeurs invalides, d'un effectif nul et des dépassements numériques ; aucun arrondi d'affichage dans le calcul.
 - `tests/scoring.test.mjs` : 16 tests exécutés localement sous Node 22.16.0, 16 réussites, aucun échec ou TODO. Ils importent le vrai module.
 - Workflow dédié en lecture seule pour exécuter les nouveaux tests et la suite existante, sans identifiants Firebase ni déploiement.
+- PR #3 / branche `feature/lot-01-score-core`, commit `85818e05698d21debe4ddb35380f936d0110e646`.
 
 ### Limites exactes
 
@@ -48,4 +49,42 @@ Une agence vide ne doit pas gagner de bonus collectif : cette vérification appa
 
 Reproduction : `node --check functions/lib/scoring.js` puis `node --test tests/scoring.test.mjs`.
 
-Prochaine passe : lot 02 uniquement. Aucun code de cette feuille de route n'est déployé dans `spy-party-b48ad`.
+## Lot 02 — modèle codé et testé, non intégré
+
+Branche `feature/lot-02-participation-core`, basée sur le commit du lot 01 ci-dessus. Le fichier actif `functions/index.js`, le front, les règles, les données et la configuration Firebase ne sont pas modifiés.
+
+### Contrat livré
+
+`functions/lib/participation.js` définit un enregistrement `player.participation` distinct de `player.uid` :
+
+- `schemaVersion: 1` ; `status: NOT_JOINED | ACTIVE | LEFT | REMOVED`.
+- `firstJoinedAtMs` : première inscription, conservée après une réintégration explicite.
+- `changedAtMs`, `endedAtMs` : horodatages numériques explicites ; `revision` : version de l'état.
+- Les champs de réseau, de visibilité et d'association au navigateur n'interviennent jamais dans la sélection ou le comptage des participants.
+
+`createParticipation(atMs)` prépare une carte non inscrite. `transitionParticipation(state, command, atMs)` applique uniquement `JOIN`, `LEAVE`, `REMOVE` ou `REINSTATE` et retourne un nouvel état gelé, sans modifier l'entrée. Les commandes répétées vers le même état conservent les dates et la révision. Une commande JOIN après LEFT ou REMOVED est refusée : un rescan ne doit pas annuler un départ. La réintégration nécessite une commande séparée.
+
+`summarizeParticipants(players)` produit un bilan par état et par agence, basé sur les identifiants stables des documents de session. Il refuse les doublons d'identifiant ou les agences inconnues. `countActiveParticipants(players, agencyId)` fournit le comptage strict pour une intégration ultérieure.
+
+### Anciennes sessions : aucune conversion implicite
+
+Une fiche sans champ `participation` est `UNINITIALIZED`, même avec un UID ou un ancien `claimedAt`. Un bilan peut présenter les états connus avec `needsMigration: true`, mais le comptage strict refuse un ensemble contenant un état non initialisé : il ne faut pas utiliser un total partiel pour pondérer les points. Un champ explicite malformé ou d'une version non prise en charge est refusé.
+
+**Ne pas appeler ce nouveau comptage sur la production ancienne comme si une migration avait eu lieu.** Le lot 03 doit initialiser la participation lors de la création/inscription des nouvelles sessions et préserver explicitement le comportement des anciennes sessions. Toute migration de données réelles reste une action séparée soumise à accord.
+
+### Vérifications
+
+`node --check functions/lib/participation.js` et `node --test tests/participation.test.mjs` exécutés sous Node 22.16.0 : **29 tests réussis, 0 échec, 0 TODO**.
+
+Cas couverts : 35 fiches / 32 inscrites, indépendance du verrouillage et du réseau, détachement/remplacement simulé d'un UID, départs et réintégrations, commandes répétées, états invalides, horodatages, doublons, agences vides, absence de mutation et sérialisation. Les tests importent le vrai module. Le workflow `participation-core.yml` relance ces tests avec les suites de score et du backend existant, sans identifiants Firebase et sans déploiement.
+
+### Ce qui n'est PAS livré par ce lot
+
+- Aucune API d'inscription, de démission ou de reprise de carte ; aucun nouveau bouton.
+- Aucune écriture Firestore, migration, modification de Full Cell ou calcul de score réel.
+- Le module pur n'authentifie pas un acteur. Les futures API doivent autoriser REMOVE/REINSTATE côté organisateur et JOIN/LEAVE côté joueur possesseur, sans croire un rôle envoyé par le client.
+- Les horodatages devront venir du serveur ; la révision et les commandes sans effet ne remplacent ni les transactions, ni la déduplication des requêtes concurrentes ou retardées.
+- La révocation d'un ancien terminal et la réparation des dépendances de missions appartiennent aux lots suivants. Les tests de modèle ne certifient pas leur fonctionnement réel.
+- L'état ne remplace pas un journal complet : conserver les événements de départ/réintégration lors de l'intégration.
+
+**Prochaine passe : lot 03 uniquement, raccordement du modèle à l'inscription selon les cartes et aux nouvelles sessions, divisible au besoin. Aucun code de cette feuille de route n'est déployé dans `spy-party-b48ad`.**
