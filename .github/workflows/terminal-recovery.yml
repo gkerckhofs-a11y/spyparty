@@ -1,48 +1,33 @@
-name: Terminal recovery integration (no Firebase deployment)
+name: Terminal recovery and regressions (no deployment)
 on:
   push:
     branches: [feature/lot-04-terminal-recovery]
+  pull_request:
+    branches: [feature/lot-03b-flexible-cards, main]
 permissions:
   contents: read
+concurrency:
+  group: terminal-recovery-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/lot-04-terminal-recovery' &&
-      github.event.head_commit.message == 'build: apply lot04 terminal recovery integration'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/lot-04-terminal-recovery
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply exact source edits to this feature branch only
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check server and recovery interface syntax
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --check tools/integrate-lot04.mjs
-          node tools/integrate-lot04.mjs
           node --check functions/index.js
           node --check functions/lib/terminal-recovery.js
           node --check public/app.js
           node --check public/terminal-recovery.js
-          git diff --check
-      - name: Test actual handlers and UI with local doubles only
+          node --check tests/terminal-recovery-cases.mjs
+          node --check tests/terminal-recovery-ui.test.mjs
+      - name: Test real handlers and UI with local doubles
         run: node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs
-      - name: Record tested integration on this branch, never force
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git add functions/index.js public/app.js public/index.html tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md
-          git diff --cached --stat
-          git commit -m "feat(recovery): wire tested callables and organizer recovery interface"
-          git push origin HEAD:refs/heads/feature/lot-04-terminal-recovery
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
