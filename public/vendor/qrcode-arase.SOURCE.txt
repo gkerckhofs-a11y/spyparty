@@ -1,0 +1,8 @@
+QR Code Generator for JavaScript — Kazuhiko Arase
+Upstream: https://github.com/kazuhikoarase/qrcode-generator
+Inspected path: js/dist/qrcode.js
+Exact Git blob: df13f829bf41f36b82f0ed85751ed3b4c39cfeb8
+Source: https://api.github.com/repos/kazuhikoarase/qrcode-generator/git/blobs/df13f829bf41f36b82f0ed85751ed3b4c39cfeb8
+Byte-for-byte vendored; MIT license retained in qrcode-arase.LICENSE.txt.
+Used only by qr-print.html. No runtime CDN or external QR generation API.
+Every generated QR is decoded by the existing jsQR library before printing.

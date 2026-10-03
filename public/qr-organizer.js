@@ -53,6 +53,9 @@
     const install = button("qrAdminInstall", "INSTALLER LES EMPREINTES"); install.className = "button primary"; card.appendChild(install);
     const reset = button("qrAdminReset", "FERMER CE PAQUET / RECOMMENCER"); card.appendChild(reset);
     const status = element("p"); status.id = "qrAdminStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); card.appendChild(status);
+    const printLink = element("a", "IMPRIMER / RÉIMPRIMER LES QR SAUVEGARDÉS", "button");
+    printLink.href = "/qr-print.html"; printLink.target = "_blank"; printLink.rel = "noopener noreferrer";
+    card.appendChild(printLink);
     host.appendChild(card);
 
     let descriptor = null, bundle = null, backupRead = false, pending = null, installed = false, blocked = false, busy = false, disposed = false;

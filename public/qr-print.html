@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Spy Party — impression des lieux</title>
+  <link rel="stylesheet" href="/qr-print.css">
+  <link id="printPageStyle" rel="stylesheet" href="/qr-print-a6.css">
+</head>
+<body>
+  <main>
+    <header class="controls">
+      <p class="eyebrow">SPY PARTY // OUTIL ORGANISATEUR</p>
+      <h1>Imprimer les QR des lieux</h1>
+      <p>Ouvrez votre sauvegarde privée. Les dix QR sont recréés graphiquement avec les <strong>mêmes clés</strong>, sans accès à Firebase, sans installation et sans modification d'une partie.</p>
+      <p class="warning">Les QR et le PDF imprimé permettent d'accéder aux lieux : ne diffusez pas la planche aux joueurs. Cette page vérifie le fichier, <strong>pas son installation sur le serveur</strong>.</p>
+      <label for="printBackup">Sauvegarde privée du jeu de QR</label>
+      <input id="printBackup" type="file" accept=".json,application/json">
+      <label for="printFormat">Disposition</label>
+      <select id="printFormat" disabled>
+        <option value="a6">A6 — une fiche par page (105 × 148 mm)</option>
+        <option value="a4">A4 — quatre fiches A6 par feuille, à découper</option>
+      </select>
+      <fieldset><legend>Lieux à imprimer ou réimprimer</legend><div id="printSelection"></div></fieldset>
+      <p id="printSummary" role="status"></p>
+      <label class="confirmation"><input id="printConfirm" type="checkbox"> J'ai vérifié le projet, le jeu, les lieux et la disposition. Je conserve ces impressions à l'usage de l'organisation.</label>
+      <div class="buttons"><button id="printGo" type="button" disabled>IMPRIMER / ENREGISTRER EN PDF</button><button id="printClear" type="button">FERMER LE FICHIER</button></div>
+      <p id="printStatus" role="status" aria-live="polite">Aucun fichier chargé. Aucune impression automatique.</p>
+      <p class="print-help">Dans le dialogue : format A6 ou A4 selon le choix, échelle 100 %, marges nulles, recto, en-têtes et pieds de page désactivés. Les contenus utiles restent à 7 mm des bords. Vérifiez un QR imprimé avec un téléphone avant de placer les fiches. La lecture d'un fichier ne garantit pas sa conservation durable.</p>
+      <a href="/?organizer=1" rel="noreferrer">Retour au tableau de bord</a>
+      <noscript>JavaScript est nécessaire pour vérifier et dessiner les QR localement.</noscript>
+    </header>
+    <p class="print-blocked">Impression non préparée. Ouvrez une sauvegarde valide et confirmez les éléments à imprimer.</p>
+    <div id="printSheets" aria-label="Aperçu des fiches de lieux"></div>
+  </main>
+  <script src="/vendor/qrcode-arase.js"></script>
+  <script src="/vendor/jsQR.js"></script>
+  <script src="/qr-pack-client.js"></script>
+  <script src="/qr-print.js"></script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+/* One card per A6 page. Useful content is inset by 7 mm. */
+@page { size: 105mm 148mm; margin: 0; }
