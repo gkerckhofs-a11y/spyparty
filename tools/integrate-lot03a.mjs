@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-// One-time branch-local source edit. No Firebase SDK, credentials or network.
-// The workflow tests the exact resulting files before its non-force Git push.
+// One-time branch-local edit. No Firebase SDK, credentials or network.
 const file = 'functions/index.js';
 let source = fs.readFileSync(file, 'utf8');
 const raw = Buffer.from(source);
@@ -45,7 +44,6 @@ block = once(block, `  await ensurePersonalTimedMissionStarted(
     await ensurePersonalTimedMissionStarted(sessionId, playerId);
   }`);
 source = source.slice(0, claimStart) + block + source.slice(claimEnd);
-
 const testFile = 'tests/runtime.test.mjs';
 let tests = fs.readFileSync(testFile, 'utf8');
 tests = once(tests, "import crypto from 'node:crypto';", `import crypto from 'node:crypto';
@@ -54,13 +52,12 @@ import { registerRegistrationCases } from './registration-cases.mjs';
 const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));`);
 tests = once(tests, "      if(name==='firebase-admin')return admin;", "      if(name==='./lib/registration')return requireBackend(name);\n      if(name==='firebase-admin')return admin;");
 tests += '\nregisterRegistrationCases({ test, assert, load, plain });\n';
-
 const docsFile = 'docs/LOTS_IMPLEMENTATION.md';
 const docs = fs.readFileSync(docsFile, 'utf8') + `
 
 ## Lot 03a — inscription préparée raccordée, mode expérimental uniquement
 
-Le moteur appelle maintenant `functions/lib/registration.js` depuis `createSession` et `claimAgent`. Création opt-in via `participationMode: "EXPLICIT_V1"` (organisateur) ; aucun bouton d'activation n'est encore fourni. Par défaut, et pour les anciennes sessions sans ce champ, le comportement historique est conservé sans migration automatique.
+Le moteur appelle maintenant functions/lib/registration.js depuis createSession et claimAgent. Création opt-in via participationMode: EXPLICIT_V1 (organisateur) ; aucun bouton d'activation n'est encore fourni. Par défaut, et pour les anciennes sessions sans ce champ, le comportement historique est conservé sans migration automatique.
 
 La création initialise toutes les fiches préparées à NOT_JOINED. Le premier claim vérifié les passe à ACTIVE dans une transaction qui relit session, runtime, carte et fiche. Seuls participation, uid et claimedAt sont écrits. Une reprise par le même terminal ne crée pas de nouvelle inscription et ne relance pas de chrono. Un terminal détaché d'un participant actif nécessite une récupération contrôlée (lot 04), pas une place rendue libre. Une démission ou un retrait ne peut pas être annulé par un scan.
 
@@ -72,7 +69,6 @@ Tests : nouveaux cas exercés via les vrais handlers createSession/claimAgent et
 
 Prochaine passe : **03b seulement**, admission des cartes non présélectionnées, capacité globale et initialisation/liaison des parcours et renseignements sans voler une fiche existante. Ne pas annoncer 03 terminé avant ce raccordement. Les opérations collectives et dépendances restent dans les lots 05/06.
 `;
-// Compute every replacement before writing any file.
 fs.writeFileSync(file, source);
 fs.writeFileSync(testFile, tests);
 fs.writeFileSync(docsFile, docs);
