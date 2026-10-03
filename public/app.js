@@ -722,10 +722,12 @@ function personalMissionActionHtml(missionId, state) {
       ? objective.hint
       : "Renseignement à identifier auprès des autres agents.";
     const holderCount = Number(objective && objective.holderCount || 0);
+    const waitingForHolder = objective?.availability === "WAITING_FOR_HOLDER";
     return `
       <div class="notice compact intel-objective">
         <div class="eyebrow">RENSEIGNEMENT RECHERCHÉ</div>
         <strong>${esc(hint)}</strong>
+        ${waitingForHolder ? '<p class="muted compact-text">Aucun autre détenteur disponible pour le moment. Le Centre réévaluera la situation lors des inscriptions. Contactez l’organisateur ou abandonnez sans points. Si vous connaissez déjà le renseignement, vous pouvez toujours le transmettre.</p>' : ""}
         ${holderCount ? `<p class="muted compact-text">Ce renseignement est détenu par ${holderCount} agent${holderCount > 1 ? "s" : ""} actif${holderCount > 1 ? "s" : ""} dans cette partie.</p>` : ""}
       </div>
       <div class="mission-form">

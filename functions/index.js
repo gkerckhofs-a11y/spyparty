@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const intelSupport = require("./lib/intel-availability");
 const contactSupport = require("./lib/contact-departures");
 const flashDepartures = require("./lib/flash-departures");
 const departureSupport = require("./lib/departures");
@@ -8741,6 +8742,7 @@ exports.submitIntelMission = onCall(async request => {
   }
 
   await getActiveSession(sessionId, true);
+  await syncIntelAvailability(sessionId);
   const { ref: playerRef, player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
   const mission = MISSION[missionId];
   const state = normalizePlayerMissions(player).missions[missionId];
@@ -9291,7 +9293,8 @@ const departures = departureSupport.createDepartureHandlers({
   db, Timestamp, HttpsError,
   reconcileFullCell: (sessionId, agencyId) => syncFullCellForAgency(sessionId, agencyId),
   reconcileFlash: (sessionId, agencyId) => syncFlashDepartureDependencies(sessionId, agencyId),
-  reconcileContacts: sessionId => syncContactDepartureDependencies(sessionId)
+  reconcileContacts: sessionId => syncContactDepartureDependencies(sessionId),
+  reconcileIntel: sessionId => syncIntelAvailability(sessionId)
 });
 exports.getParticipationRoster = onCall(departures.roster);
 exports.leaveSession = onCall(departures.leave);
@@ -9339,5 +9342,31 @@ exports.syncContactDependenciesOnResume = onDocumentWritten({
   const after = event.data?.after?.exists ? event.data.after.data() : null;
   if (after?.participationMode === "EXPLICIT_V1" && after.status === "RUNNING" && before?.status !== "RUNNING") {
     await syncContactDepartureDependencies(event.params.sessionId);
+  }
+});
+
+
+// Lot 06b2: preserve M08/M09 objectives; repair only their available holders.
+const intelAvailability = intelSupport.createIntelAvailability({
+  db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, normalizeAnswer
+});
+async function syncIntelAvailability(sessionId) {
+  await refreshMissionConfig();
+  return intelAvailability.sync(sessionId);
+}
+exports.syncIntelAvailabilityOnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (intelSupport.shouldSync(before, after)) await syncIntelAvailability(event.params.sessionId);
+});
+exports.syncIntelAvailabilityOnSession = onDocumentWritten({
+  document: "sessions/{sessionId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (after?.participationMode === "EXPLICIT_V1" && after.status === "RUNNING" && before?.status !== "RUNNING") {
+    await syncIntelAvailability(event.params.sessionId);
   }
 });
