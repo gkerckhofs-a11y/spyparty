@@ -1,7 +1,21 @@
 {
   "functions": {
     "source": "functions",
-    "runtime": "nodejs22"
+    "runtime": "nodejs22",
+    "ignore": [
+      ".git",
+      ".runtimeconfig.json",
+      "firebase-debug.log",
+      "firebase-debug.*.log",
+      "node_modules",
+      "**/node_modules/**",
+      "**/*.bak*",
+      "**/*.before-*",
+      "**/*.orig",
+      "**/*.pin-backup",
+      "**/backups/**",
+      "**/*.log"
+    ]
   },
   "firestore": {
     "rules": "firestore.rules",
@@ -12,7 +26,13 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "**/*.bak*",
+      "**/*.before-*",
+      "**/*.orig",
+      "**/*.pin-backup",
+      "**/backups/**",
+      "**/*.log"
     ],
     "rewrites": [
       {
