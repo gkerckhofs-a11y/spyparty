@@ -1,0 +1,31 @@
+name: Consolidation inspection (no deployment)
+on:
+  push:
+    branches: [feature/consolidation-v2]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read source and test boundaries without loading the application
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          for(const file of ['functions/index.js','functions/lib/contact-departures.js','functions/lib/full-cell.js','functions/lib/registration.js','functions/lib/terminal-recovery.js']){
+            const lines=fs.readFileSync(file,'utf8').split('\n');console.log('\nFILE',file);
+            let fn='';for(let i=0;i<lines.length;i++){
+              if(/^(async )?function |^exports\./.test(lines[i])){fn=lines[i];console.log('FUNCTION',i+1,fn);}
+              if(/(pointsAgent|pointsAgency|agencyBonus|personalPoints|stolenPoints|\.score)\b/.test(lines[i])&&/increment|tx\.|score|points/i.test(lines[i])){
+                console.log('SCORE',i+1,fn,lines.slice(Math.max(0,i-2),i+4).join('\n'));
+              }
+            }
+          }
+          console.log('\nDEPENDENCIES',fs.readFileSync('functions/package.json','utf8'));
+          console.log('\nREMAINING TODO',fs.readFileSync('tests/runtime.test.mjs','utf8').split('\n').filter(l=>/test.todo/.test(l)).join('\n'));
+          console.log('\nRULES',fs.readFileSync('firestore.rules','utf8'));
+          NODE
