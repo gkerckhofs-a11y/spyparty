@@ -1,6 +1,30 @@
+# Dependencies and local build/cache output
 node_modules/
 .firebase/
-firebase-debug.log
-firestore-debug.log
-*.local
+coverage/
+artifacts/
 .DS_Store
+Thumbs.db
+*.log
+
+# Credentials: never commit real secrets or local exports
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*serviceAccount*.json
+application_default_credentials.json
+.runtimeconfig.json
+
+# Superseded copies belong in Git history, never in public/ or functions/
+backups/
+*.bak
+*.bak-*
+*.before-*
+*.orig
+*.pin-backup
+.last_build_*
+spy_party_firebase_admin_v*/
+spy_party_firebase_mission_flow_build_*/
