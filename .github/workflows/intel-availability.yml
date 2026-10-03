@@ -1,0 +1,35 @@
+name: Intel availability and regressions (no deployment)
+on:
+  push:
+    branches: [feature/lot-06b2-intel-availability]
+  pull_request:
+    branches: [feature/lot-06b1-contact-departures, main]
+permissions:
+  contents: read
+concurrency:
+  group: intel-availability-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check integrated code syntax
+        run: |
+          node --check functions/index.js
+          node --check functions/lib/intel-availability.js
+          node --check functions/lib/departures.js
+          node --check public/app.js
+          node --check public/departures.js
+          node --check tests/intel-availability-cases.mjs
+      - name: Test actual handlers and rendered missions using local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs > /tmp/intel-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/intel-tests.log; tail -12 /tmp/intel-tests.log; exit 1; }
+          grep -E '^# Subtest: Intel |^# tests |^# pass |^# fail |^# todo ' /tmp/intel-tests.log

@@ -26,7 +26,7 @@
   }
   function resumeWarning(data) {
     return Array.isArray(data?.fullCellPending) && data.fullCellPending.length
-      ? "Partie reprise. Attention : la synchronisation de Full Cell / Flash Transmission / contacts reste à vérifier pour " + data.fullCellPending.join(", ") + "."
+      ? "Partie reprise. Attention : la synchronisation de Full Cell / Flash Transmission / contacts / renseignements reste à vérifier pour " + data.fullCellPending.join(", ") + "."
       : "";
   }
   function mountOrganizer({ host, call, getSessionId, errorText }) {
@@ -101,7 +101,7 @@
         pending = null; resetOptions();
         counts.textContent = "Actualisez la liste pour consulter le nouvel effectif.";
         result.textContent = data.reconciliationPending
-          ? "Retrait enregistré. Attention : la synchronisation de Full Cell / Flash Transmission / contacts reste à vérifier. Ne retirez pas à nouveau ce joueur."
+          ? "Retrait enregistré. Attention : la synchronisation de Full Cell / Flash Transmission / contacts / renseignements reste à vérifier. Ne retirez pas à nouveau ce joueur."
           : "Retrait enregistré. Dossier et points antérieurs conservés.";
       } catch (error) {
         if (!disposed && ticket === generation && request.sessionId === getSessionId()) {
@@ -144,7 +144,7 @@
         const data = validateResult(response.data, request, "LEFT");
         pending = null;
         onExit(data.reconciliationPending
-          ? "Votre départ est enregistré. Demandez à l'organisateur de vérifier la synchronisation de Full Cell / Flash Transmission / contacts."
+          ? "Votre départ est enregistré. Demandez à l'organisateur de vérifier la synchronisation de Full Cell / Flash Transmission / contacts / renseignements."
           : "Votre départ est enregistré. Votre dossier et vos points antérieurs sont conservés. Merci d'avoir participé !", "LEFT");
       } catch (error) {
         if (!disposed) {
