@@ -9,7 +9,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/feature/lot-09a-dead-drop-prorata' &&
-      github.event.head_commit.message == 'build: integrate lot09a Dead Drop prorata after regression tests'
+      github.event.head_commit.message == 'build: verify lot09a Dead Drop prorata after correction'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
