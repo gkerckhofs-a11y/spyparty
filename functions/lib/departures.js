@@ -13,7 +13,7 @@ function assertActiveIfInitialized(player, HttpsError) {
   if (status !== "ACTIVE") throw new HttpsError("failed-precondition", "Ce personnage ne participe plus aux actions de cette partie.");
 }
 
-function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell }) {
+function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell, reconcileFlash = async () => {} }) {
   const fail = (code, message) => { throw new HttpsError(code, message); };
   const id = (value, label) => {
     if (typeof value !== "string" || !value || value.length > 128 || value !== value.trim() ||
@@ -61,8 +61,11 @@ function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell 
 
   async function reconcile(sessionId, agencyId) {
     try {
-      await reconcileFullCell(sessionId, agencyId);
-      return false;
+      // Attempt both dependencies even if one fails. Preserve the existing API flag.
+      const results = await Promise.allSettled([
+        reconcileFullCell(sessionId, agencyId), reconcileFlash(sessionId, agencyId)
+      ]);
+      return results.some(result => result.status === "rejected");
     } catch (_) {
       // Participation has already committed. Do not report a failed departure.
       // The player trigger and resume reconciliation can retry the same M02 safely.
