@@ -10,6 +10,7 @@ import { registerTerminalRecoveryCases } from './terminal-recovery-cases.mjs';
 import { registerFullCellCases } from './full-cell-cases.mjs';
 import { registerDepartureCases } from './departure-cases.mjs';
 import { registerFlashDepartureCases } from './flash-departure-cases.mjs';
+import { registerContactDepartureCases } from './contact-departure-cases.mjs';
 const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));
 
 // Load the ACTUAL backend, not a copy of its algorithms.
@@ -94,7 +95,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures'].includes(name))return requireBackend(name);
+      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -103,7 +104,7 @@ function load(initial={}) {
     }
   });
   vm.runInContext(source,context,{filename:'functions/index.js',timeout:3000});
-  const h=vm.runInContext('({MISSION,PERSONAL_MISSION_IDS,AGENCY_MISSION_IDS,normalizeToken,canonicalAgentCode,agentCodeAliases,normalizeAnswer,normalizeFinalTime,distributionFor,normalizePlayerMissions,withMissionCompletion,withPersonalMissionExit,personalSequenceIdsForPlayer,gameElapsedMs,publicMissionMeta,buildBalancedMissionRoutes08_,syncFullCellForAgency,processFlashScan,activateFlashTransmissionForAgency,requireAuth,requireOrganizer,findSessionPlayerByCode,completePersonalMission,syncFlashDepartureDependencies})',context);
+  const h=vm.runInContext('({MISSION,PERSONAL_MISSION_IDS,AGENCY_MISSION_IDS,normalizeToken,canonicalAgentCode,agentCodeAliases,normalizeAnswer,normalizeFinalTime,distributionFor,normalizePlayerMissions,withMissionCompletion,withPersonalMissionExit,personalSequenceIdsForPlayer,gameElapsedMs,publicMissionMeta,buildBalancedMissionRoutes08_,syncFullCellForAgency,processFlashScan,activateFlashTransmissionForAgency,requireAuth,requireOrganizer,findSessionPlayerByCode,completePersonalMission,syncFlashDepartureDependencies,syncContactDepartureDependencies})',context);
   function stub(name,fn){context.__replacement=fn;vm.runInContext(name+' = __replacement;',context);delete context.__replacement;}
   stub('logEvent',async()=>{});
   stub('fanoutNotification',async()=>{});
@@ -184,3 +185,5 @@ registerFullCellCases({ test, assert, load, plain });
 registerDepartureCases({ test, assert, load, plain });
 
 registerFlashDepartureCases({ test, assert, load, plain });
+
+registerContactDepartureCases({ test, assert, load, plain });

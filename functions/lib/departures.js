@@ -13,7 +13,7 @@ function assertActiveIfInitialized(player, HttpsError) {
   if (status !== "ACTIVE") throw new HttpsError("failed-precondition", "Ce personnage ne participe plus aux actions de cette partie.");
 }
 
-function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell, reconcileFlash = async () => {} }) {
+function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell, reconcileFlash = async () => {}, reconcileContacts = async () => {} }) {
   const fail = (code, message) => { throw new HttpsError(code, message); };
   const id = (value, label) => {
     if (typeof value !== "string" || !value || value.length > 128 || value !== value.trim() ||
@@ -59,11 +59,12 @@ function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell,
     });
   }
 
-  async function reconcile(sessionId, agencyId) {
+  async function reconcile(sessionId, agencyId, includeContacts = true) {
     try {
       // Attempt both dependencies even if one fails. Preserve the existing API flag.
       const results = await Promise.allSettled([
-        reconcileFullCell(sessionId, agencyId), reconcileFlash(sessionId, agencyId)
+        reconcileFullCell(sessionId, agencyId), reconcileFlash(sessionId, agencyId),
+        ...(includeContacts ? [reconcileContacts(sessionId)] : [])
       ]);
       return results.some(result => result.status === "rejected");
     } catch (_) {
@@ -151,7 +152,8 @@ function createDepartureHandlers({ db, Timestamp, HttpsError, reconcileFullCell,
     const sessionSnap = await db.collection("sessions").doc(sessionId).get();
     if (!sessionSnap.exists || sessionSnap.data().participationMode !== MODE) return [];
     const pending = [];
-    for (const agencyId of AGENCIES) if (await reconcile(sessionId, agencyId)) pending.push(agencyId);
+    for (const agencyId of AGENCIES) if (await reconcile(sessionId, agencyId, false)) pending.push(agencyId);
+    try { await reconcileContacts(sessionId); } catch (_) { return [...new Set([...pending, ...AGENCIES])]; }
     return pending;
   }
 

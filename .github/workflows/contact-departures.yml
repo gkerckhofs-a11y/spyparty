@@ -1,0 +1,35 @@
+name: Contacts and regressions (no deployment)
+on:
+  push:
+    branches: [feature/lot-06b1-contact-departures]
+  pull_request:
+    branches: [feature/lot-06a-flash-departures, main]
+permissions:
+  contents: read
+concurrency:
+  group: contact-departures-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check integrated code syntax
+        run: |
+          node --check functions/index.js
+          node --check functions/lib/contact-departures.js
+          node --check functions/lib/departures.js
+          node --check public/app.js
+          node --check public/departures.js
+          node --check tests/contact-departure-cases.mjs
+      - name: Test actual handlers and mission rendering using local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs > /tmp/contact-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/contact-tests.log; tail -12 /tmp/contact-tests.log; exit 1; }
+          grep -E '^# Subtest: Contact |^# tests |^# pass |^# fail |^# todo ' /tmp/contact-tests.log
