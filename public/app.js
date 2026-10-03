@@ -3168,6 +3168,8 @@ function renderOrganizerDashboard() {
     }
   };
 
+  window.SpyRecovery?.mountOrganizer({ call, getSessionId: () => currentOrgSessionId });
+
   loadOrganizerSettings();
 
   const runtimeUnsub = db.collection("runtime").doc("active").onSnapshot(snap => {
