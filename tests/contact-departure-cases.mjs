@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 const require = createRequire(import.meta.url);
-const P = require('../functions/lib/participicipation.js'.replace('particicipation','participation'));
+const P = require('../functions/lib/participation.js');
 const C = require('../functions/lib/contact-departures.js');
 
 export function registerContactDepartureCases({ test, assert, load, plain }) {

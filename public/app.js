@@ -481,7 +481,12 @@ function abandonButton(missionId) {
 
 function personalMissionActionHtml(missionId, state) {
   if (missionId === "M01") {
+    const adjustedGoal = Number(state?.effectiveRequiredContacts || state?.requiredContacts || MISSION_META.M01.requiredContacts || 2);
+    const availability = state?.contactAvailability === "WAITING_FOR_COLLEAGUE"
+      ? "Aucun collègue disponible pour le moment. Attendez une inscription ou contactez l'organisateur. Aucun contact fictif n'est validé."
+      : `Objectif actuel : ${adjustedGoal} contact${adjustedGoal > 1 ? "s" : ""} réciproque${adjustedGoal > 1 ? "s" : ""}. Les contacts déjà confirmés restent acquis.`;
     return `
+      <div class="notice compact mission-objective">${esc(availability)}</div>
       <div class="mission-form">
         <input class="input compact-input" id="familyTarget" placeholder="Code du collègue rencontré" autocomplete="off" autocapitalize="characters">
         <button class="button primary mission-action" data-action="family-contact">AUTHENTIFIER LE COLLÈGUE</button>
@@ -656,7 +661,9 @@ function personalMissionActionHtml(missionId, state) {
   }
 
   if (missionId === "M07") {
-
+    if (currentPlayer?.foreignContactAvailability === "WAITING_FOR_FOREIGN_AGENCY") {
+      return `<div class="notice compact">Aucune agence étrangère n'est actuellement disponible. Attendez une inscription ou abandonnez cette mission sans points.</div>${abandonButton(missionId)}`;
+    }
     const targetAgency =
       String(
         currentPlayer &&

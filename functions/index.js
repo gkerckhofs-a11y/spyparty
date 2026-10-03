@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const contactSupport = require("./lib/contact-departures");
 const flashDepartures = require("./lib/flash-departures");
 const departureSupport = require("./lib/departures");
 const fullCell = require("./lib/full-cell");
@@ -833,7 +834,7 @@ function normalizePlayerMissions(player) {
   const m01 = missions.M01 || {};
   if (MISSION.M01 && MISSION.M01.enabled !== false) {
     const contacts = Array.isArray(m01.contacts) ? m01.contacts : [];
-    const required = Math.max(1, Number(MISSION.M01.requiredContacts || 2));
+    const required = contactSupport.storedFamilyRequirement(player, MISSION.M01.requiredContacts);
     missions.M01 = {
       ...m01,
       requiredContacts: required,
@@ -6260,6 +6261,7 @@ exports.submitFamilyContact = onCall(async request => {
   }
 
   await getActiveSession(sessionId, true);
+  await syncContactDepartureDependencies(sessionId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
   if (!targetDoc) {
@@ -6304,6 +6306,7 @@ exports.submitFamilyContact = onCall(async request => {
     }
 
     agencyId = source.agencyId;
+    const familyContext = await contactDependencies.familyContext(tx, sessionRef, playerId, targetPlayerId, request.auth.uid);
 
     if (!contactSnap.exists) {
       const now = Timestamp.now();
@@ -6342,6 +6345,7 @@ exports.submitFamilyContact = onCall(async request => {
     }
 
     const contact = contactSnap.data();
+    contactDependencies.assertPendingOrConfirmed(contact);
     if (contact.status === "CONFIRMED") {
       result = { status: "CONFIRMED", message: "Ce contact est déjà authentifié." };
       return;
@@ -6363,16 +6367,18 @@ exports.submitFamilyContact = onCall(async request => {
     const sourceNorm = normalizePlayerMissions(source);
     const targetNorm = normalizePlayerMissions(target);
 
-    function updateFamily(player, normalized, otherCode) {
+    function updateFamily(player, normalized, otherCode, goal) {
+      const required = goal ? goal.required : MISSION.M01.requiredContacts;
       const old = normalized.missions.M01 || {};
       const contacts = unique([...(old.contacts || []), otherCode]);
       const wasComplete = old.status === "COMPLETE";
-      const completesNow = !wasComplete && contacts.length >= MISSION.M01.requiredContacts;
+      const completesNow = !wasComplete && contacts.length >= required;
       const missionState = {
         ...old,
         contacts,
-        requiredContacts: MISSION.M01.requiredContacts,
-        progressValue: `${Math.min(contacts.length, MISSION.M01.requiredContacts)}/${MISSION.M01.requiredContacts}`,
+        requiredContacts: required,
+        ...(goal ? { effectiveRequiredContacts: required, contactAvailability: "READY" } : {}),
+        progressValue: `${Math.min(contacts.length, required)}/${required}`,
         status: wasComplete || completesNow ? "COMPLETE" : "ACTIVE",
         completedAt: wasComplete ? old.completedAt || null : completesNow ? now : null
       };
@@ -6393,8 +6399,8 @@ exports.submitFamilyContact = onCall(async request => {
       return { next, completesNow };
     }
 
-    const sourceUpdate = updateFamily(source, sourceNorm, target.agentCode);
-    const targetUpdate = updateFamily(target, targetNorm, source.agentCode);
+    const sourceUpdate = updateFamily(source, sourceNorm, target.agentCode, familyContext?.source);
+    const targetUpdate = updateFamily(target, targetNorm, source.agentCode, familyContext?.target);
     const sourceAward = sourceUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
     const targetAward = targetUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
     const totalAward = sourceAward + targetAward;
@@ -6490,6 +6496,7 @@ exports.requestForeignContact = onCall(async request => {
   }
 
   await getActiveSession(sessionId, true);
+  await syncContactDepartureDependencies(sessionId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
   if (!targetDoc) {
@@ -6556,6 +6563,7 @@ exports.requestForeignContact = onCall(async request => {
 
     if (contactSnap.exists) {
       const contact = contactSnap.data();
+      contactDependencies.assertPendingOrConfirmed(contact);
       if (contact.status === "CONFIRMED") {
         result = { status: "CONFIRMED", otherCode: target.agentCode, message: "Ce contact étranger est déjà authentifié." };
         return;
@@ -6636,6 +6644,7 @@ exports.confirmForeignContact = onCall(async request => {
   const sessionRef = db.collection("sessions").doc(sessionId);
   const contactRef = sessionRef.collection("contacts").doc(contactId);
   let contactData = null;
+  let eligiblePlayerIds = null;
 
   await db.runTransaction(async tx => {
     const contactSnap = await tx.get(contactRef);
@@ -6643,6 +6652,7 @@ exports.confirmForeignContact = onCall(async request => {
       throw new HttpsError("not-found", "Cette demande n'existe plus.");
     }
     const contact = contactSnap.data();
+    eligiblePlayerIds = await contactDependencies.foreignConfirmation(tx, sessionRef, contact, playerId, request.auth.uid);
     if (contact.sourceMission !== "M07") {
       throw new HttpsError("invalid-argument", "Cette demande n'est pas un Foreign Contact.");
     }
@@ -6676,7 +6686,7 @@ exports.confirmForeignContact = onCall(async request => {
   });
 
   const participantIds = contactData.participantIds || [];
-  for (const id of participantIds) {
+  for (const id of (eligiblePlayerIds ?? participantIds)) {
     const otherId = participantIds.find(x => x !== id);
     const otherCode = contactData.playerCodes && otherId ? contactData.playerCodes[otherId] : "";
     try {
@@ -9280,7 +9290,8 @@ exports.redeemTerminalRecovery = onCall(terminalRecovery.redeem);
 const departures = departureSupport.createDepartureHandlers({
   db, Timestamp, HttpsError,
   reconcileFullCell: (sessionId, agencyId) => syncFullCellForAgency(sessionId, agencyId),
-  reconcileFlash: (sessionId, agencyId) => syncFlashDepartureDependencies(sessionId, agencyId)
+  reconcileFlash: (sessionId, agencyId) => syncFlashDepartureDependencies(sessionId, agencyId),
+  reconcileContacts: sessionId => syncContactDepartureDependencies(sessionId)
 });
 exports.getParticipationRoster = onCall(departures.roster);
 exports.leaveSession = onCall(departures.leave);
@@ -9299,4 +9310,34 @@ exports.syncFlashDeparturesOnPlayer = onDocumentWritten({
   const after = event.data?.after?.exists ? event.data.after.data() : null;
   if (!flashDepartures.shouldSync(before, after)) return;
   await syncFlashDepartureDependencies(event.params.sessionId, after.agencyId);
+});
+
+
+// Lot 06b1: only contact availability and pending requests, not the intel network.
+const contactDependencies = contactSupport.createContactSupport({
+  db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, withMissionCompletion,
+  afterCompletion: async (sessionId, playerId, agencyId) => {
+    await syncFullCellForAgency(sessionId, agencyId);
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  }
+});
+async function syncContactDepartureDependencies(sessionId) {
+  await refreshMissionConfig();
+  return contactDependencies.sync(sessionId);
+}
+exports.syncContactDependenciesOnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (contactSupport.shouldSync(before, after)) await syncContactDepartureDependencies(event.params.sessionId);
+});
+exports.syncContactDependenciesOnResume = onDocumentWritten({
+  document: "sessions/{sessionId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (after?.participationMode === "EXPLICIT_V1" && after.status === "RUNNING" && before?.status !== "RUNNING") {
+    await syncContactDepartureDependencies(event.params.sessionId);
+  }
 });

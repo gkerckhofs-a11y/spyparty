@@ -149,7 +149,7 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
           }]);
         } else if (!same(state, player.missions?.M01)) patch.missions = { ...normalized.missions, M01: state };
       }
-      if (missions.M07.enabled !== false && !terminal(m07.status)) {
+      if (missions.M07.enabled !== false && !terminal(m07.status) && AGENCIES.includes(key(player.foreignContactTargetAgencyId))) {
         const choices = AGENCIES.filter(id => id !== player.agencyId && rows.some(p => p.agencyId === id && active(p)));
         let agencyId = key(player.foreignContactTargetAgencyId);
         if (!choices.includes(agencyId) && choices.length) {
