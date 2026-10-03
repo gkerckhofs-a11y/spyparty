@@ -69,7 +69,7 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
     if (meta === undefined) return null; // Legacy client; live-session guard still applies.
     try { Pack.fields(meta, ["id", "mode", "projectId", "expectedSessionId", "confirm", "experimentalAcknowledged"]); }
     catch (_) { fail("invalid-argument", "Confirmation de nouvelle session invalide."); }
-    if (!/^NS1_[0-9a-f]{32}$/.test(meta.id || "") || !MODES.includes(meta.mode) || meta.projectId !== project() || meta.confirm !== true ||
+    if (typeof meta.id !== "string" || !/^NS1_[0-9a-f]{32}$/.test(meta.id || "") || !MODES.includes(meta.mode) || meta.projectId !== project() || meta.confirm !== true ||
         (meta.expectedSessionId !== null && !id(meta.expectedSessionId)) || typeof meta.experimentalAcknowledged !== "boolean" ||
         (meta.mode !== "LEGACY" && meta.experimentalAcknowledged !== true)) fail("invalid-argument", "Mode ou confirmation de test invalide.");
     if (!Number.isSafeInteger(data.playerCount) || !Number.isSafeInteger(data.randomMissionCount) || data.randomMissionCount < 0 || data.randomMissionCount > 10) fail("invalid-argument", "Paramètres de nouvelle partie invalides.");

@@ -2940,7 +2940,7 @@ function renderOrganizerDashboard() {
           <section class="card">
             <div class="eyebrow">Nouvelle partie</div>
             <h2>Paramétrer la session</h2>
-            <p class="muted">12 à 120 joueurs. Les premières cartes scannées dans chaque agence occupent automatiquement les places disponibles.</p>
+            <p class="muted">Effectif prévu : 12 à 120 joueurs. Choisissez ci-dessous le mode de la nouvelle partie. En mode de test, la capacité maximale est distincte de cette prévision.</p>
             <input id="count" class="input" type="number" min="12" max="120" value="40">
             <div id="randomRouteSettings08" style="margin-top:12px">
               <label for="randomMissionCount08" class="muted" style="display:block;margin-bottom:6px">Missions personnelles aléatoires par joueur (0 à 10)</label>
@@ -2954,7 +2954,8 @@ function renderOrganizerDashboard() {
               <p class="muted" style="margin:6px 0 0">M01 reste toujours la première mission. Les missions personnelles sont réparties par étape pour disperser les agents. Les missions collectives restent hors du tirage. Le dossier personnel se termine par « Dossier personnel clos. Votre agence a encore besoin de vous. »</p>
             </div>
             <div id="preview">${distributionHtml({ SIS: 10, CIA: 10, KGB: 10, SDECE: 10 })}</div>
-            <button id="create" class="button primary full">Créer / relancer une partie</button>
+            <div id="newSessionControls"></div>
+            <button id="create" class="button primary full" disabled>Créer une nouvelle partie</button>
           </section>
 
           <section class="card">
@@ -3080,44 +3081,17 @@ function renderOrganizerDashboard() {
     document.getElementById("preview").innerHTML = distributionHtml(distribution);
   };
 
-  document.getElementById("create").onclick = async () => {
-    const count = Number(countInput.value);
-    const minPlayers = Number(organizerSettings && organizerSettings.config && organizerSettings.config.minPlayers || 12);
-    const maxPlayers = Number(organizerSettings && organizerSettings.config && organizerSettings.config.maxPlayers || 120);
-    if (!Number.isInteger(count) || count < minPlayers || count > maxPlayers) {
-      document.getElementById("orgMessage").innerHTML = `<div class="notice error">Le nombre de joueurs doit être compris entre ${esc(minPlayers)} et ${esc(maxPlayers)}.</div>`;
-      return;
-    }
-    if (!confirm(`Créer une nouvelle partie pour ${count} joueurs ?\n\nLa session actuelle restera dans l'historique.`)) return;
-    try {
-      const randomMissionCount08 = Math.max(
-        0,
-        Math.min(
-          10,
-          Math.floor(
-            Number(
-              document.getElementById("randomMissionCount08").value
-            ) || 0
-          )
-        )
-      );
-
-      const result = await call("createSession")({
-        playerCount: count,
-        randomMissionCount: randomMissionCount08
-      });
-
+  const sessionCreationPanel = SpySessionCreation.mount({
+    host: document.getElementById("newSessionControls"),
+    createButton: document.getElementById("create"), countInput,
+    routeInput: document.getElementById("randomMissionCount08"), call,
+    getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null }),
+    onCreated: async () => {
       window.__SPY_ORG_ROUTE_PLAN_08 = null;
-      const network = result.data.intelNetworkSummary || {};
-      const extra = Object.keys(network).length
-        ? ` Réseau adaptatif généré : ${Object.values(network).map(row => `${row.missionName || row.missionId} ${row.targetCount} cibles`).join(" · ")}.`
-        : "";
-      document.getElementById("orgMessage").innerHTML = `<div class="notice">Session ${esc(result.data.sessionId)} créée pour ${count} joueurs.${esc(extra)}</div>`;
       await refreshOrganizerIntelNetwork();
-    } catch (error) {
-      document.getElementById("orgMessage").innerHTML = `<div class="notice error">${esc(errorText(error))}</div>`;
     }
-  };
+  });
+  organizerUnsubs.push(() => sessionCreationPanel?.dispose());
 
   async function sessionAction(name, message) {
     try {
@@ -3188,11 +3162,13 @@ function renderOrganizerDashboard() {
   const runtimeUnsub = db.collection("runtime").doc("active").onSnapshot(snap => {
     if (!snap.exists) {
       currentOrgSessionId = null;
+      sessionCreationPanel?.observeRuntime(null);
       departureOrganizer?.contextChanged();
       document.getElementById("sessionBadges").innerHTML = `<span class="badge">Aucune session</span>`;
       return;
     }
     const runtime = snap.data();
+    sessionCreationPanel?.observeRuntime(runtime);
     const status = runtime.status || "READY";
     document.getElementById("sessionBadges").innerHTML = `
       <span class="badge ${statusClass(status)}">${esc(statusLabel(status))}</span>
@@ -3205,7 +3181,7 @@ function renderOrganizerDashboard() {
     document.getElementById("start").disabled = status !== "READY";
     document.getElementById("pause").hidden = status !== "RUNNING";
     document.getElementById("resume").hidden = status !== "PAUSED";
-    document.getElementById("stop").hidden = !["RUNNING", "PAUSED"].includes(status);
+    document.getElementById("stop").hidden = !["READY", "RUNNING", "PAUSED"].includes(status);
     document.getElementById("sessionState").innerHTML = `${distributionHtml(runtime.distribution)}<p class="muted">Session : <strong>${esc(runtime.sessionId)}</strong></p><p><strong>État : ${esc(statusLabel(status))}</strong></p>`;
     attachOrganizerSession(runtime.sessionId);
     departureOrganizer?.contextChanged();

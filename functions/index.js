@@ -5064,6 +5064,8 @@ function safeIntelNetworkSummary(network) {
 exports.createSession = onCall(async request => {
   await refreshMissionConfig();
   requireOrganizer(request);
+  const creationContext = await sessionCreation.preflight(request);
+  if (creationContext.result) return creationContext.result;
   const playerCount = Number(request.data && request.data.playerCount);
   const configSnap = await db.collection("config").doc("app").get();
   const appConfig = configSnap.exists ? configSnap.data() : {};
@@ -5144,7 +5146,7 @@ exports.createSession = onCall(async request => {
 
   const sessionId = sessionIdNow();
   const sessionRef = db.collection("sessions").doc(sessionId);
-  const batch = db.batch();
+  const batch = sessionCreation.draft(creationContext, sessionRef, request);
   const now = FieldValue.serverTimestamp();
 
   // BUILD 0.8.3 — les parcours personnels sont créés
@@ -5470,9 +5472,7 @@ exports.createSession = onCall(async request => {
     updatedAt: now
   });
 
-  await batch.commit();
-
-  return {
+  const creationResult = {
     ok: true,
     sessionId,
     playerCount,
@@ -5487,6 +5487,7 @@ exports.createSession = onCall(async request => {
         .map(item => canonicalAgentCode(item.agencyId, item.agent.agentCode))
     }))
   };
+  return batch.commit(creationResult);
 });
 
 exports.startSession = onCall(async request => {
@@ -9407,3 +9408,14 @@ const qrProvisioning = require("./lib/location-qr-provisioning").createQrProvisi
 });
 exports.getLocationQrPreparation = onCall(qrProvisioning.preparation);
 exports.installLocationQrSet = onCall(qrProvisioning.install);
+
+
+// Lot 08b4: creation publishes a new READY session, never changes a live mode.
+const sessionCreation = require("./lib/session-creation").createSessionCreation({
+  db, Timestamp, HttpsError,
+  getProjectId: () => {
+    try { return JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId; }
+    catch (_) { return undefined; }
+  }
+});
+exports.getNewSessionOptions = onCall(sessionCreation.options);
