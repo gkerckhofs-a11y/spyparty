@@ -185,3 +185,20 @@ Tests des vrais handlers avec doubles Firestore. Le total exact et le résultat 
 Références techniques consultées : Firebase, transactions (lectures avant écritures et répétition des transactions) et callables authentifiés : https://firebase.google.com/docs/firestore/manage-data/transactions ; https://firebase.google.com/docs/functions/callable.
 
 Prochaine passe : 05b2 uniquement, interface et confirmation des départs avec tests. Ne pas annoncer les boutons comme déjà livrés, ni dire que les départs ne peuvent plus bloquer M11 : la réparation des dépendances reste au lot 06.
+
+
+## Lot 05b2 — interface des départs raccordée, sans changement serveur
+
+Le précédent refus de création du fichier public/departures.js a été réexaminé lors de la nouvelle demande explicite de continuer. La création directe via GitHub a réussi dans cette branche. Aucun appel de départ ni donnée de production n’a été exécuté : seuls du code, des tests et leur documentation ont été écrits.
+
+Dashboard : Actualiser les participants (lecture), sélection explicite par matricule/agence/état, bouton Retirer avec confirmation. Le corps envoyé utilise le playerId et la révision de la liste validée, pas un matricule recalculé. Le montage ne lit ni ne modifie les participants. Une session terminée ne propose pas de retrait ; un changement de session invalide la liste et les réponses anciennes. Les valeurs affichées sont insérées comme texte, jamais comme HTML fourni par les joueurs.
+
+Joueur : rubrique repliable Quitter la partie dans le panneau TERMINAL, distincte de l’abandon de mission et du changement de téléphone. Visible uniquement pour une participation ACTIVE et une session EXPLICIT_V1 READY/RUNNING/PAUSED. Confirmation obligatoire avant leaveSession. Double clic bloqué ; réponse réseau incertaine : nouvelle tentative du même corps confirmé et de la même révision. Aucun passage visuel à LEFT n’est inventé en cas de refus.
+
+Après réponse de départ validée, snapshot LEFT/REMOVED ou refus de lecture de la fiche, le terminal ferme les abonnements et son intervalle, ferme le scanner et retire les commandes. Le refus de lecture est présenté comme une perte d’accès, sans affirmer que le joueur a démissionné. Une panne réseau seule n’est pas un départ. Les callbacks tardifs des abonnements sont ignorés ; les réponses de toutes les anciennes actions en vol ne sont pas globalement annulées. Les données historiques serveur et les cartes physiques ne sont pas effacées.
+
+reconciliationPending est affiché comme un avertissement après départ déjà enregistré. fullCellPending après reprise affiche les agences à vérifier, au lieu de masquer l’avertissement sous Partie reprise. Les dépendances M11 et autres missions restent au lot 06 ; ne pas promettre que tous les départs sont déjà sans effet bloquant.
+
+Vérification : nouveaux tests exécutant le véritable module d’interface avec DOM et réponses callables simulés, plus contrôles de raccordement du client et les tests serveur existants. Résultat exact de CI consigné dans la PR après lecture. Ni navigateur réel, ni téléphone, ni émulateur, ni concurrence Firebase. Ce sous-lot ne modifie pas functions/, firestore.rules, les QR, les données maîtres ou les configurations Firebase.
+
+Aucun déploiement, migration, activation du mode expérimental ou fusion dans main. EXPLICIT_V1 reste réservé aux tests avant recette globale. Point de reprise : lot 06a seulement, dépendances de Flash Transmission après un départ ; ne pas reprendre 01–05 ni enchaîner tous les lots.

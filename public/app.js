@@ -3052,6 +3052,12 @@ function renderOrganizerDashboard() {
     </div>
   `;
 
+  const departureOrganizer = SpyDepartures.mountOrganizer({
+    host: document.getElementById("cards").parentElement.parentElement,
+    call, getSessionId: () => currentOrgSessionId, errorText
+  });
+  organizerUnsubs.push(() => departureOrganizer?.dispose());
+
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();
     await auth.signOut();
@@ -3109,8 +3115,9 @@ function renderOrganizerDashboard() {
 
   async function sessionAction(name, message) {
     try {
-      await call(name)({});
-      document.getElementById("orgMessage").innerHTML = `<div class="notice success">${esc(message)}</div>`;
+      const actionResponse = await call(name)({});
+      const warning = name === "resumeSession" ? SpyDepartures.resumeWarning(actionResponse.data) : "";
+      document.getElementById("orgMessage").innerHTML = `<div class="notice success">${esc(warning || message)}</div>`;
     } catch (error) {
       document.getElementById("orgMessage").innerHTML = `<div class="notice error">${esc(errorText(error))}</div>`;
     }
@@ -3174,6 +3181,8 @@ function renderOrganizerDashboard() {
 
   const runtimeUnsub = db.collection("runtime").doc("active").onSnapshot(snap => {
     if (!snap.exists) {
+      currentOrgSessionId = null;
+      departureOrganizer?.contextChanged();
       document.getElementById("sessionBadges").innerHTML = `<span class="badge">Aucune session</span>`;
       return;
     }
@@ -3193,6 +3202,7 @@ function renderOrganizerDashboard() {
     document.getElementById("stop").hidden = !["RUNNING", "PAUSED"].includes(status);
     document.getElementById("sessionState").innerHTML = `${distributionHtml(runtime.distribution)}<p class="muted">Session : <strong>${esc(runtime.sessionId)}</strong></p><p><strong>État : ${esc(statusLabel(status))}</strong></p>`;
     attachOrganizerSession(runtime.sessionId);
+    departureOrganizer?.contextChanged();
   });
 
   organizerUnsubs.push(runtimeUnsub);
@@ -3784,7 +3794,39 @@ function renderPlayerError(message) {
   `;
 }
 
+let disposeDepartureTerminal = null;
 function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
+  if (disposeDepartureTerminal) disposeDepartureTerminal();
+  stopPlayerListeners();
+  let terminalClosed = false, superseded = false, departureControls = null;
+  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); };
+  const closeTerminal = (message, status = "ACCESS_LOST") => {
+    if (superseded) return;
+    terminalClosed = true;
+    stopPlayerListeners();
+    try { closeQrScanner(); } catch (_) {}
+    currentPlayer = null;
+    currentSession = null;
+    currentPlayerSessionId = null;
+    currentPlayerId = null;
+    currentNotifications = [];
+    currentAgencyMissions = {};
+    currentScores = {};
+    SpyDepartures.renderClosed({ host: app, message, status });
+    // A permission event can precede a lost callable reply: keep only its confirmed retry.
+    departureControls?.restorePendingTo(app);
+  };
+  // Gate queued callbacks so a stale snapshot cannot rebuild a closed terminal.
+  const watch = (ref, next) => ref.onSnapshot(snap => {
+    if (!terminalClosed && !superseded) next(snap);
+  }, error => {
+    if (terminalClosed || superseded) return;
+    if (ref === playerRef && initialPlayer.participation && SpyDepartures.isPermissionDenied(error)) {
+      closeTerminal("L'accès à cette fiche a changé. Un retrait ou un changement de téléphone est possible : contactez l'organisateur.");
+    } else {
+      missionMessage(errorText(error), "error");
+    }
+  });
   currentPlayerSessionId = sessionId;
   currentPlayerId = playerId;
   currentPlayer = initialPlayer;
@@ -4019,12 +4061,17 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   renderIntel();
   renderNotifications();
   renderMissionBoard();
+  departureControls = SpyDepartures.mountPlayer({
+    host: app.querySelector('[data-panel="terminal"]'), call, errorText,
+    getContext: () => ({ sessionId, playerId, player: currentPlayer, session: currentSession }),
+    onExit: closeTerminal
+  });
 
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
 
   playerUnsubs.push(
-    sessionRef.collection("public").doc("appConfig").onSnapshot(snap => {
+    watch(sessionRef.collection("public").doc("appConfig"), snap => {
       if (!snap.exists) return;
       applyAppConfig(snap.data() || {});
       applyPlayerVisuals(currentPlayer);
@@ -4032,7 +4079,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   );
 
   playerUnsubs.push(
-    sessionRef.collection("public").doc("missionMeta").onSnapshot(snap => {
+    watch(sessionRef.collection("public").doc("missionMeta"), snap => {
       if (!snap.exists) return;
       const data = snap.data() || {};
       applyMissionMeta(data.missions || {});
@@ -4040,9 +4087,21 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     })
   );
 
-  playerUnsubs.push(playerRef.onSnapshot(snap => {
+  playerUnsubs.push(watch(playerRef, snap => {
     if (!snap.exists) return;
     currentPlayer = snap.data();
+    const participationStatus = currentPlayer.participation?.status;
+    if (["LEFT", "REMOVED"].includes(participationStatus)) {
+      closeTerminal(participationStatus === "LEFT"
+        ? "Votre départ est enregistré. Votre dossier et vos points antérieurs sont conservés."
+        : "L'organisateur a retiré ce personnage de la partie. Votre dossier et vos points antérieurs sont conservés.", participationStatus);
+      return;
+    }
+    if (currentPlayer.participation && currentPlayer.uid !== auth.currentUser?.uid) {
+      closeTerminal("Cette fiche n'est plus associée à ce téléphone. Contactez l'organisateur pour la récupérer.");
+      return;
+    }
+    departureControls?.refresh();
     applyPlayerVisuals(currentPlayer);
     updatePlayerHeader();
     renderProtocol();
@@ -4050,9 +4109,10 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     renderMissionBoard();
   }));
 
-  playerUnsubs.push(sessionRef.onSnapshot(snap => {
+  playerUnsubs.push(watch(sessionRef, snap => {
     if (!snap.exists) return;
     currentSession = snap.data();
+    departureControls?.refresh();
 
     if (
       String(currentSession.status || "").toUpperCase() === "FINISHED"
@@ -4065,7 +4125,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     renderMissionBoard();
   }));
 
-  playerUnsubs.push(sessionRef.collection("scores").onSnapshot(snap => {
+  playerUnsubs.push(watch(sessionRef.collection("scores"), snap => {
     currentScores = {};
     snap.forEach(doc => currentScores[doc.id] = doc.data());
     if (
@@ -4080,7 +4140,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (box) box.innerHTML = scoresHtml(currentScores, currentPlayer.agencyId);
   }));
 
-  playerUnsubs.push(sessionRef.collection("agencyMissions").where("agencyId", "==", initialPlayer.agencyId).onSnapshot(snap => {
+  playerUnsubs.push(watch(sessionRef.collection("agencyMissions").where("agencyId", "==", initialPlayer.agencyId), snap => {
     currentAgencyMissions = {};
     snap.forEach(doc => {
       const row = doc.data();
@@ -4089,7 +4149,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     renderMissionBoard();
   }));
 
-  playerUnsubs.push(playerRef.collection("notifications").onSnapshot(snap => {
+  playerUnsubs.push(watch(playerRef.collection("notifications"), snap => {
     const previousIds = new Set(currentNotifications.map(row => row.id));
     const nextRows = [];
     snap.forEach(doc => nextRows.push({ id: doc.id, ...doc.data() }));
@@ -4106,6 +4166,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   }));
 
   playerTimer = setInterval(() => {
+    if (terminalClosed || superseded) return;
     updatePlayerHeader();
     refreshTimedMissionCard();
   }, 1000);
