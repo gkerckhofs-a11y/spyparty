@@ -1,52 +1,35 @@
-name: New session mode integration (no deployment)
+name: New session modes and regressions (no deployment)
 on:
   push:
     branches: [feature/lot-08b4-session-modes]
+  pull_request:
+    branches: [feature/lot-08b3b-qr-print, main]
 permissions:
   contents: read
+concurrency:
+  group: new-session-modes-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/lot-08b4-session-modes' &&
-      github.event.head_commit.message == 'build: integrate lot08b4 new-session selection after regression tests'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/lot-08b4-session-modes
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply bounded integration on this branch only
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check actual code syntax
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --check tools/integrate-lot08b4.mjs
-          node tools/integrate-lot08b4.mjs
           node --check functions/index.js
           node --check functions/lib/session-creation.js
           node --check public/app.js
           node --check public/session-creation.js
           node --check tests/session-creation-cases.mjs
-          git diff --check
-          git diff --exit-code -- firestore.rules firebase.json .firebaserc data
-      - name: Test actual creation and UI with local Firebase and DOM doubles
+          node --check tests/session-creation-ui.test.mjs
+      - name: Test actual creation and UI using local Firebase and DOM doubles
         run: |
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs > /tmp/session-modes-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/session-modes-tests.log; tail -12 /tmp/session-modes-tests.log; exit 1; }
           grep -E '^# Subtest: New session|^# tests |^# pass |^# fail |^# todo ' /tmp/session-modes-tests.log
-      - name: Save tested integration only on this feature branch
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git add functions/index.js functions/lib/session-creation.js public/app.js public/index.html tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
-          git diff --cached --stat
-          git commit -m "feat(session): integrate verified modes and non-destructive atomic creation"
-          git push origin HEAD:refs/heads/feature/lot-08b4-session-modes
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
