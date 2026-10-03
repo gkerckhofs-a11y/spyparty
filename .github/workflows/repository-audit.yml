@@ -1,0 +1,49 @@
+name: Repository audit (no deployment)
+on:
+  push:
+    branches: [chore/cleanup-audit-2026-10-03]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: repository-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Static checks (no Firebase credentials)
+        run: node tools/audit-repository.mjs
+      - name: Locked dependency advisory report (no install or update)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          npm audit --prefix functions --json > "$RUNNER_TEMP/spyparty-dependency-audit.json"
+          result=$?
+          set -e
+          AUDIT_EXIT="$result" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const raw=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/spyparty-dependency-audit.json','utf8'));
+          if(raw.error){console.log('DEPENDENCY_AUDIT_UNAVAILABLE',JSON.stringify(raw.error));process.exit(1);}
+          console.log('DEPENDENCY_AUDIT_EXIT',process.env.AUDIT_EXIT);
+          console.log('DEPENDENCY_ADVISORY_COUNTS',JSON.stringify(raw.metadata?.vulnerabilities||{}));
+          for(const [name,v] of Object.entries(raw.vulnerabilities||{})) console.log('ADVISORY',name,v.severity,'direct='+v.isDirect,'fix='+JSON.stringify(v.fixAvailable));
+          NODE
+      - name: Regression tests against actual source (when installed)
+        if: always()
+        run: |
+          if test -f tests/runtime.test.mjs; then
+            node --test tests/runtime.test.mjs
+          else
+            echo "REGRESSION_SUITE_NOT_YET_PRESENT"
+          fi
