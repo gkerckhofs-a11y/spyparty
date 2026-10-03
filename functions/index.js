@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const scanSupport = require("./lib/scan-routing");
 const intelSupport = require("./lib/intel-availability");
 const contactSupport = require("./lib/contact-departures");
 const flashDepartures = require("./lib/flash-departures");
@@ -6801,7 +6802,7 @@ async function processSequenceScan(sessionId, playerId, locationId) {
   };
 }
 
-async function processQrRaceScan(sessionId, playerId, locationId) {
+async function processQrRaceScan(sessionId, playerId, locationId, expectedMissionId = "") {
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
   let result = null;
@@ -6815,6 +6816,9 @@ async function processQrRaceScan(sessionId, playerId, locationId) {
     const player = playerSnap.data();
     const normalized = normalizePlayerMissions(player);
     const missionId = normalized.activeMissionIds[0] || "";
+    if (expectedMissionId && missionId !== expectedMissionId) {
+      throw new HttpsError("failed-precondition", "Votre mission personnelle a changé pendant le scan. Revenez au terminal.");
+    }
     const mission = MISSION[missionId];
     const state = normalized.missions[missionId] || {};
     if (!mission || mission.type !== "QR_RACE" || state.status !== "ACTIVE") return;
@@ -7187,9 +7191,12 @@ exports.scanLocation = onCall(async request => {
     throw new HttpsError("not-found", "Lieu inconnu ou inactif.");
   }
   const location = { id: locationId, ...locationSnap.data() };
+  const selectedMissionId = await scanRouting.resolve(request);
+  const routeAllows = id => selectedMissionId === null || selectedMissionId === id;
 
   await logEvent(sessionId, {
     type: "LOCATION_SCAN",
+    ...(selectedMissionId ? { missionId: selectedMissionId } : {}),
     locationId,
     playerId,
     uid: request.auth.uid,
@@ -7197,7 +7204,7 @@ exports.scanLocation = onCall(async request => {
     agentCode: player.agentCode
   });
 
-  const race = await processQrRaceScan(sessionId, playerId, locationId);
+  const race = routeAllows("M13") ? await processQrRaceScan(sessionId, playerId, locationId, selectedMissionId || "") : null;
   if (race && race.handled) {
     const raceMission = MISSION[race.missionId];
     if (race.expired) {
@@ -7243,12 +7250,12 @@ exports.scanLocation = onCall(async request => {
   }
 
   const triangulation =
-    await processTriangulationScan(
+    routeAllows("M15") ? await processTriangulationScan(
       sessionId,
       playerId,
       player,
       locationId
-    );
+    ) : null;
 
   if (triangulation && triangulation.handled) {
     if (triangulation.rejected) {
@@ -7320,8 +7327,8 @@ exports.scanLocation = onCall(async request => {
     };
   }
 
-  const rendezvous = await processRendezvousScan(sessionId, playerId, player, locationId);
-  const flash = await processFlashScan(sessionId, playerId, player, locationId);
+  const rendezvous = routeAllows("M10") ? await processRendezvousScan(sessionId, playerId, player, locationId) : null;
+  const flash = routeAllows("M11") ? await processFlashScan(sessionId, playerId, player, locationId) : null;
 
   // FLASH DISTRIBUÉE M11
   if (
@@ -7457,7 +7464,7 @@ exports.scanLocation = onCall(async request => {
               instruction:
                 flash.validated
                   ? "Votre code est déjà validé."
-                  : "Repérez maintenant le code de transmission présent sur ce poste et encodez-le dans votre terminal."
+                  : "Consultez vos Alertes : transmettez le code reçu à son destinataire et retrouvez le collègue qui détient le vôtre."
             }
           )
       };
@@ -7470,11 +7477,11 @@ exports.scanLocation = onCall(async request => {
    * D03 peut ainsi continuer à servir aussi à M11.
    */
   const eyesOnly =
-    await processEyesOnlyTelegramScan(
+    routeAllows("M04") ? await processEyesOnlyTelegramScan(
       sessionId,
       playerId,
       locationId
-    );
+    ) : null;
 
   if (
     eyesOnly &&
@@ -7617,7 +7624,7 @@ exports.scanLocation = onCall(async request => {
   }
 
 
-  const sequence = await processSequenceScan(sessionId, playerId, locationId);
+  const sequence = routeAllows("M05") ? await processSequenceScan(sessionId, playerId, locationId) : null;
   if (sequence && sequence.handled) {
     if (sequence.wrongOrder) {
       return {
@@ -7669,7 +7676,7 @@ exports.scanLocation = onCall(async request => {
 
   let personalOperation = null;
 
-  if (normalized.missions.M04.status === "ACTIVE" && locationId === MISSION.M04.locationId) {
+  if (routeAllows("M04") && normalized.missions.M04.status === "ACTIVE" && locationId === MISSION.M04.locationId) {
     await stageVisitAnswer(sessionId, playerId, "M04", locationId);
     personalOperation = operationBase("M04", location, {
       screenType: "ANSWER",
@@ -7681,7 +7688,7 @@ exports.scanLocation = onCall(async request => {
       prompt: "Quel est le nom de code indiqué sur le document ?",
       answerEnabled: true
     });
-  } else if (normalized.missions.M06.status === "ACTIVE" && locationId === MISSION.M06.locationId) {
+  } else if (routeAllows("M06") && normalized.missions.M06.status === "ACTIVE" && locationId === MISSION.M06.locationId) {
     await stageVisitAnswer(sessionId, playerId, "M06", locationId);
     personalOperation = operationBase("M06", location, {
       screenType: "ANSWER",
@@ -7695,7 +7702,7 @@ exports.scanLocation = onCall(async request => {
       transmission: "2 · 5 · 18 · 12 · 9 · 14",
       decoderHint: "1=A · 2=B · 3=C · … · 26=Z"
     });
-  } else if (normalized.missions.M03.status === "ACTIVE" && locationId === MISSION.M03.locationId) {
+  } else if (routeAllows("M03") && normalized.missions.M03.status === "ACTIVE" && locationId === MISSION.M03.locationId) {
     await completePersonalMission(sessionId, playerId, "M03", {
       progressValue: "1/1",
       lastLocation: locationId
@@ -7782,6 +7789,9 @@ exports.scanLocation = onCall(async request => {
 
   if (personalOperation) {
     return { ok: true, location, operation: personalOperation };
+  }
+  if (selectedMissionId) {
+    throw new HttpsError("failed-precondition", "La mission choisie a changé ou n'accepte pas ce point. Aucun autre parcours n'a été sélectionné. Revenez à votre terminal.");
   }
 
 
@@ -9369,4 +9379,12 @@ exports.syncIntelAvailabilityOnSession = onDocumentWritten({
   if (after?.participationMode === "EXPLICIT_V1" && after.status === "RUNNING" && before?.status !== "RUNNING") {
     await syncIntelAvailability(event.params.sessionId);
   }
+});
+
+
+// Lot 07: a place is not a mission. No write is performed by this chooser API.
+const scanRouting = scanSupport.createScanRouting({ db, HttpsError, getMissions: () => MISSION, normalizePlayerMissions });
+exports.getScanMissionChoices = onCall(async request => {
+  await refreshMissionConfig();
+  return scanRouting.choices(request);
 });

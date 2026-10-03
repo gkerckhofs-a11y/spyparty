@@ -22,6 +22,7 @@ export function registerScanRoutingCases({ test, assert, load, plain }) {
     };
     for(let n=1;n<=10;n++)initial['locations/D'+String(n).padStart(2,'0')]={name:'Test location '+n,enabled:true};
     const h=load(initial);h.stub('refreshMissionConfig',async()=>{});
+    vm.runInContext('Date.now = () => Timestamp.now().toMillis();', h.context);
     h.store.get(root).startedAt=vm.runInContext('Timestamp.fromMillis(999000)',h.context);
     h.store.get(pp).missions[personal].startedAt=vm.runInContext('Timestamp.fromMillis(999000)',h.context);
     h.h.MISSION.M03.locationId='D02';h.h.MISSION.M06.locationId='D06';h.h.MISSION.M10.locationId='D02';
@@ -164,4 +165,17 @@ export function registerScanRoutingCases({ test, assert, load, plain }) {
   test('Scan routing: selected mission is carried into the scan event',async()=>{
     const h=fixture();h.only('M05');await h.scan('M05','D02');assert.equal(h.events.find(e=>e.type==='LOCATION_SCAN').missionId,'M05');
   });
+  test('Scan routing: a genuinely expired selected race fails without touching Flash or Triangulation',async()=>{
+    const h=fixture('M13');h.only('M13');const before=collective(h);
+    vm.runInContext('Date.now = () => Timestamp.now().toMillis() + 600000;',h.context);
+    const r=await h.scan('M13','D03');assert.equal(r.operation.missionId,'M13');
+    assert.equal(h.store.get(pp).missions.M13.status,'FAILED');assert.deepEqual(collective(h),before);
+    assert.equal(h.store.get(pp).score,0);
+  });
+  test('Scan routing: Safe Route keeps its index on a wrong-order scan and does not fall through',async()=>{
+    const h=fixture('M05');h.only('M05');const before=collective(h);
+    const r=await h.scan('M05','D04');assert.equal(r.operation.missionId,'M05');
+    assert.equal(h.store.get(pp).missions.M05.progressIndex,0);assert.deepEqual(collective(h),before);
+  });
+
 }

@@ -104,3 +104,10 @@ test('Scan UI wiring: chooser loads before app.js; no QR generation or lower nav
   const links=app.match(/const result = await call\("scanLocation"\)\(\{ sessionId, playerId, locationId, missionId: selectedMissionId \}\)/g)||[];
   assert.equal(links.length,1);
 });
+
+
+test('Scan UI lifecycle: opening a location disposes the prior terminal callbacks',async()=>{
+  const h=fixture();let disposed=0;h.context.disposeDepartureTerminal=()=>{disposed++;};
+  await h.context.renderLocation('s','a',{},'D03');assert.equal(disposed,1);
+  assert.match(app,/function renderPlayerTerminal\(sessionId, playerId, initialPlayer\) \{\s*if \(typeof locationRenderGeneration !== "undefined"\) locationRenderGeneration\+\+;/);
+});
