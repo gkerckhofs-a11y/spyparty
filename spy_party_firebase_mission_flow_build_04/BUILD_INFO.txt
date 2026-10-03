@@ -1,0 +1,20 @@
+SPY PARTY FIREBASE — MISSION FLOW BUILD 0.4
+
+Ajouts 0.4 :
+- parcours personnel séquentiel : une seule mission active à la fois ;
+- suppression du bouton Accepter ; la mission suivante est attribuée automatiquement ;
+- ordre des missions personnelles paramétrable dans le Studio ;
+- grande carte mission avec image et texte d'explication ;
+- scanner QR intégré depuis la mission ;
+- bouton SCAN permanent pour scanner spontanément un point de terrain ;
+- saisie manuelle D01…D10 en secours si le scanner intégré n'est pas disponible ;
+- abandon possible pour les missions personnelles, sauf Family Reunion ;
+- mission abandonnée = 0 point et passage immédiat à la suivante ;
+- fin du parcours personnel : message invitant le joueur à aider ses collaborateurs ;
+- Family Reunion reste utilisable après la fin du parcours pour authentifier des collègues ;
+- Flash Transmission : suppression du T+55 ; démarrage à la réussite de Rendezvous ;
+- compte à rebours paramétrable (15 min par défaut), gelé par Pause ;
+- expiration Flash = mission d'agence échouée, 0 point, Checkmate déverrouillé ;
+- libellés The Courier / Loose Lips / Checkmate clarifiés ;
+- en-tête joueur compact : logo à côté de l'agence et du matricule ;
+- conservation du Studio 0.3.1, des visuels locaux et du format Agent 007.

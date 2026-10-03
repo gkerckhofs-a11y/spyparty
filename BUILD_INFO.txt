@@ -1,0 +1,13 @@
+SPY PARTY FIREBASE — MISSION FLOW BUILD 0.6
+
+Ajouts 0.6 :
+- Centre de notifications temps réel dans le terminal joueur avec cloche et compteur ;
+- toast visuel lors des nouvelles transmissions ;
+- fil d'agence : missions réussies, abandonnées et échouées ;
+- alerte paranoïa quand une agence est compromise ;
+- identité de l'agent compromis masquée par défaut ;
+- configuration des notifications depuis le Studio ;
+- Centre de transmissions organisateur : tous / agence / agent précis, priorité INFO / IMPORTANT / URGENT ;
+- Infiltration transfère réellement les points volés de l'agence victime vers l'agence attaquante ;
+- les renseignements volés d'Infiltration sont conservés ;
+- architecture événementielle : les événements de jeu alimentent les notifications sans alourdir chaque mission.

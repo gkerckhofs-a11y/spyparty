@@ -1,0 +1,9 @@
+SPY PARTY FIREBASE — BUILD 0.8.1 — ROUTE ORDER HOTFIX
+
+- M01 Family Reunion = première mission du parcours personnel.
+- Intention de contenu M01 : retrouver 3 collègues de la même agence.
+- Pool random personnel limité à M03–M09.
+- M02/M10/M11/M12 restent collectives et hors random.
+- M13/M14/M15 restent hors random (mécaniques spéciales/adaptatives).
+- « Dossier personnel clos. Votre agence a encore besoin de vous. » devient un état final du dossier personnel, pas une mission tirable.
+- QR terrain Firebase conservés : https://spy-party-b48ad.web.app/?loc=TOKEN_LIEU

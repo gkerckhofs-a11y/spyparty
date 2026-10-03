@@ -1,0 +1,689 @@
+"use strict";
+
+const admin = require("firebase-admin");
+const crypto = require("crypto");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+
+admin.initializeApp();
+
+const db = admin.firestore();
+const FieldValue = admin.firestore.FieldValue;
+
+const AGENCY_ORDER = ["SIS", "CIA", "KGB", "SDECE"];
+
+function clean(value) {
+  return String(value == null ? "" : value).trim();
+}
+
+function normalizeToken(value) {
+  return clean(value).toUpperCase();
+}
+
+function requireAuth(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentification requise.");
+  }
+}
+
+function requireOrganizer(request) {
+  requireAuth(request);
+
+  if (request.auth.token.organizer !== true) {
+    throw new HttpsError("permission-denied", "Accès organisateur requis.");
+  }
+}
+
+function distributionFor(playerCount) {
+  const count = Number(playerCount);
+
+  if (!Number.isInteger(count) || count < 12 || count > 120) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Le nombre de joueurs doit être un entier entre 12 et 120."
+    );
+  }
+
+  const base = Math.floor(count / AGENCY_ORDER.length);
+  const remainder = count % AGENCY_ORDER.length;
+  const result = {};
+
+  AGENCY_ORDER.forEach((agencyId, index) => {
+    result[agencyId] = base + (index < remainder ? 1 : 0);
+  });
+
+  return result;
+}
+
+function sessionIdNow() {
+  const d = new Date();
+  const pad = value => String(value).padStart(2, "0");
+
+  return [
+    "SPY",
+    d.getUTCFullYear(),
+    pad(d.getUTCMonth() + 1),
+    pad(d.getUTCDate()),
+    "-",
+    pad(d.getUTCHours()),
+    pad(d.getUTCMinutes()),
+    pad(d.getUTCSeconds()),
+    "-",
+    crypto.randomBytes(2).toString("hex").toUpperCase()
+  ].join("");
+}
+
+exports.createSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const playerCount = Number(request.data && request.data.playerCount);
+  const distribution = distributionFor(playerCount);
+
+  const [agentsSnap, intelSnap, agenciesSnap] = await Promise.all([
+    db.collection("agents").get(),
+    db.collection("intelPool").get(),
+    db.collection("agencies").get()
+  ]);
+
+  const agents = agentsSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .filter(row => row.enabled !== false);
+
+  const intelPool = intelSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .filter(row => row.enabled !== false);
+
+  const agencyMap = {};
+  agenciesSnap.forEach(doc => {
+    agencyMap[doc.id] = { id: doc.id, ...doc.data() };
+  });
+
+  const selected = [];
+
+  for (const agencyId of AGENCY_ORDER) {
+    const needed = distribution[agencyId];
+
+    const stock = agents
+      .filter(row => row.agencyId === agencyId)
+      .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999));
+
+    const intel = intelPool
+      .filter(row => row.preferredAgency === agencyId)
+      .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999));
+
+    if (stock.length < needed) {
+      throw new HttpsError(
+        "failed-precondition",
+        `${agencyId}: seulement ${stock.length} agents disponibles pour ${needed} demandés.`
+      );
+    }
+
+    if (intel.length < needed) {
+      throw new HttpsError(
+        "failed-precondition",
+        `${agencyId}: seulement ${intel.length} renseignements disponibles pour ${needed} agents.`
+      );
+    }
+
+    for (let i = 0; i < needed; i += 1) {
+      selected.push({
+        agencyId,
+        agent: stock[i],
+        intel: intel[i]
+      });
+    }
+  }
+
+  const sessionId = sessionIdNow();
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const batch = db.batch();
+
+  batch.set(sessionRef, {
+    sessionId,
+    status: "READY",
+    playerCount,
+    distribution,
+    createdAt: FieldValue.serverTimestamp(),
+    startedAt: null,
+    endedAt: null,
+    schemaVersion: "0.1"
+  });
+
+  for (const agencyId of AGENCY_ORDER) {
+    batch.set(sessionRef.collection("scores").doc(agencyId), {
+      agencyId,
+      score: 0,
+      personalPoints: 0,
+      agencyBonus: 0,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  }
+
+  for (const item of selected) {
+    const agent = item.agent;
+    const intel = item.intel;
+    const agency = agencyMap[item.agencyId] || {};
+
+    batch.set(sessionRef.collection("players").doc(agent.id), {
+      agentKey: agent.id,
+      agencyId: item.agencyId,
+      agencyName: agency.name || item.agencyId,
+      agencyColor: agency.color || "#D6B15E",
+      agentCode: agent.agentCode,
+      qrToken: agent.qrToken,
+      uid: null,
+      claimedAt: null,
+      secretIntelId: intel.id,
+      secretIntelValue: intel.intelValue,
+      score: 0,
+      state: "READY",
+      completedMissionIds: [],
+      activeMissionIds: [],
+      acquiredIntel: [],
+      createdAt: FieldValue.serverTimestamp()
+    });
+  }
+
+  batch.set(db.collection("runtime").doc("active"), {
+    sessionId,
+    status: "READY",
+    playerCount,
+    distribution,
+    updatedAt: FieldValue.serverTimestamp()
+  });
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    sessionId,
+    playerCount,
+    distribution,
+    cards: AGENCY_ORDER.map(agencyId => ({
+      agencyId,
+      agents: selected
+        .filter(item => item.agencyId === agencyId)
+        .map(item => item.agent.agentCode)
+    }))
+  };
+});
+
+exports.startSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const runtimeRef = db.collection("runtime").doc("active");
+  const runtimeSnap = await runtimeRef.get();
+
+  if (!runtimeSnap.exists) {
+    throw new HttpsError("failed-precondition", "Aucune partie préparée.");
+  }
+
+  const runtime = runtimeSnap.data();
+  const sessionId = runtime.sessionId;
+
+  if (!sessionId) {
+    throw new HttpsError("failed-precondition", "Session active introuvable.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const sessionSnap = await sessionRef.get();
+
+  if (!sessionSnap.exists) {
+    throw new HttpsError("not-found", "La session active n'existe plus.");
+  }
+
+  const batch = db.batch();
+
+  batch.update(sessionRef, {
+    status: "RUNNING",
+    startedAt: FieldValue.serverTimestamp()
+  });
+
+  batch.set(runtimeRef, {
+    sessionId,
+    status: "RUNNING",
+    playerCount: sessionSnap.data().playerCount,
+    distribution: sessionSnap.data().distribution,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  await batch.commit();
+
+  return { ok: true, sessionId, status: "RUNNING" };
+});
+
+
+exports.pauseSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const runtimeRef =
+    db.collection("runtime").doc("active");
+
+  const runtimeSnap =
+    await runtimeRef.get();
+
+  if (!runtimeSnap.exists) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Aucune partie active."
+    );
+  }
+
+  const runtime = runtimeSnap.data();
+  const sessionId = runtime.sessionId;
+
+  if (!sessionId) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Session active introuvable."
+    );
+  }
+
+  if (runtime.status !== "RUNNING") {
+    throw new HttpsError(
+      "failed-precondition",
+      "La partie n'est pas en cours."
+    );
+  }
+
+  const sessionRef =
+    db.collection("sessions").doc(sessionId);
+
+  const batch = db.batch();
+
+  batch.update(sessionRef, {
+    status: "PAUSED",
+    pausedAt: FieldValue.serverTimestamp()
+  });
+
+  batch.set(
+    runtimeRef,
+    {
+      status: "PAUSED",
+      updatedAt: FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    sessionId,
+    status: "PAUSED"
+  };
+});
+
+
+exports.resumeSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const runtimeRef =
+    db.collection("runtime").doc("active");
+
+  const runtimeSnap =
+    await runtimeRef.get();
+
+  if (!runtimeSnap.exists) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Aucune partie active."
+    );
+  }
+
+  const runtime = runtimeSnap.data();
+  const sessionId = runtime.sessionId;
+
+  if (!sessionId) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Session active introuvable."
+    );
+  }
+
+  if (runtime.status !== "PAUSED") {
+    throw new HttpsError(
+      "failed-precondition",
+      "La partie n'est pas en pause."
+    );
+  }
+
+  const sessionRef =
+    db.collection("sessions").doc(sessionId);
+
+  const sessionSnap =
+    await sessionRef.get();
+
+  if (!sessionSnap.exists) {
+    throw new HttpsError(
+      "not-found",
+      "Session introuvable."
+    );
+  }
+
+  const session = sessionSnap.data();
+
+  let totalPausedMs =
+    Number(session.totalPausedMs || 0);
+
+  if (
+    session.pausedAt &&
+    typeof session.pausedAt.toMillis === "function"
+  ) {
+    totalPausedMs += Math.max(
+      0,
+      Date.now() - session.pausedAt.toMillis()
+    );
+  }
+
+  const batch = db.batch();
+
+  batch.update(sessionRef, {
+    status: "RUNNING",
+    pausedAt: null,
+    totalPausedMs
+  });
+
+  batch.set(
+    runtimeRef,
+    {
+      status: "RUNNING",
+      updatedAt: FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    sessionId,
+    status: "RUNNING"
+  };
+});
+
+
+exports.stopSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const runtimeRef =
+    db.collection("runtime").doc("active");
+
+  const runtimeSnap =
+    await runtimeRef.get();
+
+  if (!runtimeSnap.exists) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Aucune partie active."
+    );
+  }
+
+  const runtime = runtimeSnap.data();
+  const sessionId = runtime.sessionId;
+
+  if (!sessionId) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Session active introuvable."
+    );
+  }
+
+  if (runtime.status === "FINISHED") {
+    return {
+      ok: true,
+      sessionId,
+      status: "FINISHED"
+    };
+  }
+
+  const sessionRef =
+    db.collection("sessions").doc(sessionId);
+
+  const sessionSnap =
+    await sessionRef.get();
+
+  if (!sessionSnap.exists) {
+    throw new HttpsError(
+      "not-found",
+      "Session introuvable."
+    );
+  }
+
+  const session = sessionSnap.data();
+
+  let totalPausedMs =
+    Number(session.totalPausedMs || 0);
+
+  if (
+    runtime.status === "PAUSED" &&
+    session.pausedAt &&
+    typeof session.pausedAt.toMillis === "function"
+  ) {
+    totalPausedMs += Math.max(
+      0,
+      Date.now() - session.pausedAt.toMillis()
+    );
+  }
+
+  const scoresSnap =
+    await sessionRef
+      .collection("scores")
+      .get();
+
+  const finalScores = {};
+
+  scoresSnap.forEach(doc => {
+    finalScores[doc.id] =
+      Number(doc.data().score || 0);
+  });
+
+  const batch = db.batch();
+
+  batch.update(sessionRef, {
+    status: "FINISHED",
+    pausedAt: null,
+    totalPausedMs,
+    endedAt: FieldValue.serverTimestamp(),
+    finalScores
+  });
+
+  batch.set(
+    runtimeRef,
+    {
+      status: "FINISHED",
+      updatedAt: FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    sessionId,
+    status: "FINISHED",
+    finalScores
+  };
+});
+
+
+exports.claimAgent = onCall(async request => {
+  requireAuth(request);
+
+  const token = normalizeToken(request.data && request.data.token);
+
+  if (!token) {
+    throw new HttpsError("invalid-argument", "Token agent manquant.");
+  }
+
+  const runtimeSnap = await db.collection("runtime").doc("active").get();
+
+  if (!runtimeSnap.exists) {
+    throw new HttpsError("failed-precondition", "Aucune partie active.");
+  }
+
+  const sessionId = runtimeSnap.data().sessionId;
+
+  const agentQuery = await db.collection("agents")
+    .where("qrToken", "==", token)
+    .limit(1)
+    .get();
+
+  if (agentQuery.empty) {
+    throw new HttpsError("not-found", "Carte agent inconnue.");
+  }
+
+  const agentDoc = agentQuery.docs[0];
+  const playerRef = db.collection("sessions")
+    .doc(sessionId)
+    .collection("players")
+    .doc(agentDoc.id);
+
+  let player;
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(playerRef);
+
+    if (!snap.exists) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Cette carte n'est pas utilisée dans la partie actuelle."
+      );
+    }
+
+    const data = snap.data();
+
+    if (data.uid && data.uid !== request.auth.uid) {
+      throw new HttpsError(
+        "already-exists",
+        "Cette carte a déjà été activée sur un autre terminal."
+      );
+    }
+
+    if (!data.uid) {
+      tx.update(playerRef, {
+        uid: request.auth.uid,
+        claimedAt: FieldValue.serverTimestamp()
+      });
+    }
+
+    player = {
+      ...data,
+      uid: request.auth.uid
+    };
+  });
+
+  return {
+    ok: true,
+    sessionId,
+    playerId: agentDoc.id,
+    player
+  };
+});
+
+exports.releaseMyAgent = onCall(async request => {
+  requireAuth(request);
+
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+
+  if (!sessionId || !playerId) {
+    throw new HttpsError("invalid-argument", "Session ou agent manquant.");
+  }
+
+  const ref = db.collection("sessions")
+    .doc(sessionId)
+    .collection("players")
+    .doc(playerId);
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Agent introuvable.");
+    }
+
+    const data = snap.data();
+
+    if (data.uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne possède pas cette carte.");
+    }
+
+    tx.update(ref, {
+      uid: null,
+      claimedAt: null
+    });
+  });
+
+  return { ok: true };
+});
+
+exports.scanLocation = onCall(async request => {
+  requireAuth(request);
+
+  // SPY_RUNTIME_GUARD
+  const runtimeGuardSnap =
+    await db.collection("runtime")
+      .doc("active")
+      .get();
+
+  if (
+    !runtimeGuardSnap.exists ||
+    runtimeGuardSnap.data().status !== "RUNNING"
+  ) {
+    throw new HttpsError(
+      "failed-precondition",
+      runtimeGuardSnap.exists &&
+      runtimeGuardSnap.data().status === "PAUSED"
+        ? "La partie est en pause."
+        : "La partie n'est pas en cours."
+    );
+  }
+
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const locationId = clean(request.data && request.data.locationId).toUpperCase();
+
+  if (!sessionId || !playerId || !locationId) {
+    throw new HttpsError("invalid-argument", "Scan incomplet.");
+  }
+
+  const playerRef = db.collection("sessions")
+    .doc(sessionId)
+    .collection("players")
+    .doc(playerId);
+
+  const playerSnap = await playerRef.get();
+
+  if (!playerSnap.exists || playerSnap.data().uid !== request.auth.uid) {
+    throw new HttpsError("permission-denied", "Agent non reconnu pour cette session.");
+  }
+
+  const locationSnap = await db.collection("locations").doc(locationId).get();
+
+  if (!locationSnap.exists) {
+    throw new HttpsError("not-found", "Lieu inconnu.");
+  }
+
+  const eventRef = db.collection("sessions")
+    .doc(sessionId)
+    .collection("events")
+    .doc();
+
+  await eventRef.set({
+    type: "LOCATION_SCAN",
+    locationId,
+    playerId,
+    uid: request.auth.uid,
+    agencyId: playerSnap.data().agencyId,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  // Phase 2 : brancher ici le moteur M03/M04/M05/M06/M10/M11.
+  return {
+    ok: true,
+    locationId,
+    location: locationSnap.data(),
+    engineStatus: "SCAFFOLD_ONLY"
+  };
+});

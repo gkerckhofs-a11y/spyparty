@@ -1,0 +1,16 @@
+SPY PARTY FIREBASE — BUILD 0.8.2 — DISTRIBUTION ÉQUILIBRÉE + PONT QR LEGACY
+
+Correctif cumulatif à partir de la BUILD 0.8 ou 0.8.1.
+
+- M01 Family Reunion reste toujours la première mission personnelle.
+- M01 vise 3 collègues de la même agence lorsque le schéma du master local permet une mise à jour sûre.
+- Pool random personnel : M03 à M09 uniquement.
+- M02/M10/M11/M12 restent collectives et hors random.
+- M13/M14/M15 restent hors random : mécaniques spéciales/adaptatives.
+- « Dossier personnel clos. Votre agence a encore besoin de vous. » reste un état final, jamais une mission random.
+- Répartition 0.8.2 par ÉTAPE : deux agents différents ne reçoivent pas la même mission au même rang tant qu'il reste assez de missions distinctes dans le pool.
+- Pour 7 agents ou moins, chaque rang de mission est entièrement distinct entre les agents.
+- Pour plus de 7 agents, la répartition de chaque rang reste aussi équilibrée que mathématiquement possible (écart maximal de 1).
+- Pas de doublon de mission dans le parcours d'un même agent.
+- Pont de compatibilité pour les anciens QR Apps Script : ancien ?t=... ou ?loc=... -> Firebase.
+- Générateur des futures URL QR directes Firebase pour agents + lieux.

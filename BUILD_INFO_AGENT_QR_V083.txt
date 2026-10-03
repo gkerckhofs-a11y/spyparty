@@ -1,0 +1,11 @@
+SPY PARTY — AGENT QR BUILD 0.8.3
+Firebase: https://spy-party-b48ad.web.app/
+Agents: 120
+SIS: 001-030
+CIA: C4-01-C4-30
+KGB: K12-841-K12-870
+SDECE: OSS101-OSS130
+QR: direct Firebase ?t=<opaque token>
+Formats: PNG + SVG
+Tokens uniques: 120
+URLs uniques: 120

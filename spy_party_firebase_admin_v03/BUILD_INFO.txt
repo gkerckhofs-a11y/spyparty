@@ -1,0 +1,19 @@
+SPY PARTY FIREBASE — ADMIN STUDIO BUILD 0.3
+Date: 2026-09-25
+
+Base: Full Game Engine 0.2.
+Ajouts :
+- Studio de paramétrage dans le dashboard organisateur.
+- Général : nom, époque, min/max joueurs, max missions personnelles actives.
+- Agences : nom, couleur, phrase d'approche, phrase de confirmation, geste.
+- Missions M01–M12 : activation, nom, icône, instructions, points, prérequis et paramètres spécifiques.
+- Lieux D01–D10 : nom, activation, image, notes.
+- Les missions sont relues dynamiquement depuis Firestore par le moteur.
+- Les métadonnées publiques des missions sont publiées en temps réel vers les terminaux joueurs.
+- Les protocoles d'agence peuvent être poussés dans la session active.
+- Correctif matricules (007 reste 007).
+- Correctif tests multi-onglets : identité joueur propre à l'onglet.
+- Node.js 22.
+
+Pas de reseed nécessaire.
+Déployer functions + hosting. Les règles Firestore existantes restent compatibles.

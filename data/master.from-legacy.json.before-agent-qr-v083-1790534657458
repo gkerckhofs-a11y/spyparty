@@ -1,0 +1,2923 @@
+{
+  "meta": {
+    "schemaVersion": "0.1",
+    "source": "Legacy export 2026-09-25T08:00:28.105Z",
+    "legacySpreadsheetName": "Spy_Party_Google_Sheet_Master_Clean_V1"
+  },
+  "config": {
+    "productName": "Spy Party",
+    "minPlayers": 12,
+    "maxPlayers": 120,
+    "maxActivePersonalMissions": 3,
+    "agencyOrder": [
+      "SIS",
+      "CIA",
+      "KGB",
+      "SDECE"
+    ]
+  },
+  "agencies": [
+    {
+      "id": "SIS",
+      "name": "SIS / MI6",
+      "color": "#E2C46D",
+      "logoUrl": "https://drive.google.com/file/d/1jXkqCcqgGjK8gIsbi6pgd1ezcbifyjJX/view?usp=sharing",
+      "backgroundUrl": "https://drive.google.com/thumbnail?id=141u8oQuY_T8StLeIBP57EWVJ1tsluPr7&sz=s4000",
+      "description": "",
+      "sortOrder": 1
+    },
+    {
+      "id": "CIA",
+      "name": "CIA",
+      "color": "#7FC6F2",
+      "logoUrl": "https://drive.google.com/file/d/1wtm_j5GRHX0f2vfm_G4hEkYAyd308zWn/view?usp=drive_link",
+      "backgroundUrl": "https://drive.google.com/thumbnail?id=1ic6VtQmk9auwTa9Ihl_Bty3KgCf5PsTm&sz=s4000",
+      "description": "",
+      "sortOrder": 2
+    },
+    {
+      "id": "KGB",
+      "name": "KGB",
+      "color": "#F07872",
+      "logoUrl": "https://drive.google.com/file/d/199ozd0WxYIXJpw68gVd9ZnOG29aD72VO/view?usp=sharing",
+      "backgroundUrl": "https://drive.google.com/thumbnail?id=1oWbVdMz2Zap3Pcwct--AXSCIHAh5Injf&sz=s4000",
+      "description": "",
+      "sortOrder": 3
+    },
+    {
+      "id": "SDECE",
+      "name": "SDECE",
+      "color": "#A8C993",
+      "logoUrl": "https://drive.google.com/file/d/1qCza0gxm9A3p0hFMXVTv-kl8k2LWL7_J/view?usp=sharing",
+      "backgroundUrl": "https://drive.google.com/thumbnail?id=1fZvreBgeVPuHcMovn8-jfjUa17KKkLRQ&sz=s4000",
+      "description": "",
+      "sortOrder": 4
+    }
+  ],
+  "agents": [
+    {
+      "id": "SIS-7",
+      "agencyId": "SIS",
+      "agentCode": "7",
+      "qrToken": "TOKEN-SIS-007",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "SIS-8",
+      "agencyId": "SIS",
+      "agentCode": "8",
+      "qrToken": "TOKEN-SIS-008",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "SIS-9",
+      "agencyId": "SIS",
+      "agentCode": "9",
+      "qrToken": "TOKEN-SIS-009",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "SIS-10",
+      "agencyId": "SIS",
+      "agentCode": "10",
+      "qrToken": "TOKEN-SIS-010",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "SIS-11",
+      "agencyId": "SIS",
+      "agentCode": "11",
+      "qrToken": "TOKEN-SIS-011",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "SIS-12",
+      "agencyId": "SIS",
+      "agentCode": "12",
+      "qrToken": "TOKEN-SIS-012",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "SIS-13",
+      "agencyId": "SIS",
+      "agentCode": "13",
+      "qrToken": "TOKEN-SIS-013",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "SIS-14",
+      "agencyId": "SIS",
+      "agentCode": "14",
+      "qrToken": "TOKEN-SIS-014",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "SIS-15",
+      "agencyId": "SIS",
+      "agentCode": "15",
+      "qrToken": "TOKEN-SIS-015",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "SIS-16",
+      "agencyId": "SIS",
+      "agentCode": "16",
+      "qrToken": "TOKEN-SIS-016",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "SIS-17",
+      "agencyId": "SIS",
+      "agentCode": "17",
+      "qrToken": "TOKEN-SIS-017",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "SIS-18",
+      "agencyId": "SIS",
+      "agentCode": "18",
+      "qrToken": "TOKEN-SIS-018",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "SIS-19",
+      "agencyId": "SIS",
+      "agentCode": "19",
+      "qrToken": "TOKEN-SIS-019",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "SIS-20",
+      "agencyId": "SIS",
+      "agentCode": "20",
+      "qrToken": "TOKEN-SIS-020",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "SIS-21",
+      "agencyId": "SIS",
+      "agentCode": "21",
+      "qrToken": "TOKEN-SIS-021",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "SIS-22",
+      "agencyId": "SIS",
+      "agentCode": "22",
+      "qrToken": "TOKEN-SIS-022",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "SIS-23",
+      "agencyId": "SIS",
+      "agentCode": "23",
+      "qrToken": "TOKEN-SIS-023",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "SIS-24",
+      "agencyId": "SIS",
+      "agentCode": "24",
+      "qrToken": "TOKEN-SIS-024",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "SIS-25",
+      "agencyId": "SIS",
+      "agentCode": "25",
+      "qrToken": "TOKEN-SIS-025",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "SIS-26",
+      "agencyId": "SIS",
+      "agentCode": "26",
+      "qrToken": "TOKEN-SIS-026",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "SIS-27",
+      "agencyId": "SIS",
+      "agentCode": "27",
+      "qrToken": "TOKEN-SIS-027",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "SIS-28",
+      "agencyId": "SIS",
+      "agentCode": "28",
+      "qrToken": "TOKEN-SIS-028",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "SIS-29",
+      "agencyId": "SIS",
+      "agentCode": "29",
+      "qrToken": "TOKEN-SIS-029",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "SIS-30",
+      "agencyId": "SIS",
+      "agentCode": "30",
+      "qrToken": "TOKEN-SIS-030",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "SIS-31",
+      "agencyId": "SIS",
+      "agentCode": "31",
+      "qrToken": "TOKEN-SIS-031",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "SIS-32",
+      "agencyId": "SIS",
+      "agentCode": "32",
+      "qrToken": "TOKEN-SIS-032",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "SIS-33",
+      "agencyId": "SIS",
+      "agentCode": "33",
+      "qrToken": "TOKEN-SIS-033",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "SIS-34",
+      "agencyId": "SIS",
+      "agentCode": "34",
+      "qrToken": "TOKEN-SIS-034",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "SIS-35",
+      "agencyId": "SIS",
+      "agentCode": "35",
+      "qrToken": "TOKEN-SIS-035",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "SIS-36",
+      "agencyId": "SIS",
+      "agentCode": "36",
+      "qrToken": "TOKEN-SIS-036",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C01",
+      "agencyId": "CIA",
+      "agentCode": "C01",
+      "qrToken": "TOKEN-CIA-C01",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C02",
+      "agencyId": "CIA",
+      "agentCode": "C02",
+      "qrToken": "TOKEN-CIA-C02",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C03",
+      "agencyId": "CIA",
+      "agentCode": "C03",
+      "qrToken": "TOKEN-CIA-C03",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C04",
+      "agencyId": "CIA",
+      "agentCode": "C04",
+      "qrToken": "TOKEN-CIA-C04",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C05",
+      "agencyId": "CIA",
+      "agentCode": "C05",
+      "qrToken": "TOKEN-CIA-C05",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C06",
+      "agencyId": "CIA",
+      "agentCode": "C06",
+      "qrToken": "TOKEN-CIA-C06",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C07",
+      "agencyId": "CIA",
+      "agentCode": "C07",
+      "qrToken": "TOKEN-CIA-C07",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C08",
+      "agencyId": "CIA",
+      "agentCode": "C08",
+      "qrToken": "TOKEN-CIA-C08",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C09",
+      "agencyId": "CIA",
+      "agentCode": "C09",
+      "qrToken": "TOKEN-CIA-C09",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C10",
+      "agencyId": "CIA",
+      "agentCode": "C10",
+      "qrToken": "TOKEN-CIA-C10",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C11",
+      "agencyId": "CIA",
+      "agentCode": "C11",
+      "qrToken": "TOKEN-CIA-C11",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C12",
+      "agencyId": "CIA",
+      "agentCode": "C12",
+      "qrToken": "TOKEN-CIA-C12",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C13",
+      "agencyId": "CIA",
+      "agentCode": "C13",
+      "qrToken": "TOKEN-CIA-C13",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C14",
+      "agencyId": "CIA",
+      "agentCode": "C14",
+      "qrToken": "TOKEN-CIA-C14",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C15",
+      "agencyId": "CIA",
+      "agentCode": "C15",
+      "qrToken": "TOKEN-CIA-C15",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C16",
+      "agencyId": "CIA",
+      "agentCode": "C16",
+      "qrToken": "TOKEN-CIA-C16",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C17",
+      "agencyId": "CIA",
+      "agentCode": "C17",
+      "qrToken": "TOKEN-CIA-C17",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C18",
+      "agencyId": "CIA",
+      "agentCode": "C18",
+      "qrToken": "TOKEN-CIA-C18",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C19",
+      "agencyId": "CIA",
+      "agentCode": "C19",
+      "qrToken": "TOKEN-CIA-C19",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C20",
+      "agencyId": "CIA",
+      "agentCode": "C20",
+      "qrToken": "TOKEN-CIA-C20",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C21",
+      "agencyId": "CIA",
+      "agentCode": "C21",
+      "qrToken": "TOKEN-CIA-C21",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C22",
+      "agencyId": "CIA",
+      "agentCode": "C22",
+      "qrToken": "TOKEN-CIA-C22",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C23",
+      "agencyId": "CIA",
+      "agentCode": "C23",
+      "qrToken": "TOKEN-CIA-C23",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C24",
+      "agencyId": "CIA",
+      "agentCode": "C24",
+      "qrToken": "TOKEN-CIA-C24",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C25",
+      "agencyId": "CIA",
+      "agentCode": "C25",
+      "qrToken": "TOKEN-CIA-C25",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C26",
+      "agencyId": "CIA",
+      "agentCode": "C26",
+      "qrToken": "TOKEN-CIA-C26",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C27",
+      "agencyId": "CIA",
+      "agentCode": "C27",
+      "qrToken": "TOKEN-CIA-C27",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C28",
+      "agencyId": "CIA",
+      "agentCode": "C28",
+      "qrToken": "TOKEN-CIA-C28",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C29",
+      "agencyId": "CIA",
+      "agentCode": "C29",
+      "qrToken": "TOKEN-CIA-C29",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C30",
+      "agencyId": "CIA",
+      "agentCode": "C30",
+      "qrToken": "TOKEN-CIA-C30",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K01",
+      "agencyId": "KGB",
+      "agentCode": "K01",
+      "qrToken": "TOKEN-KGB-K01",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K02",
+      "agencyId": "KGB",
+      "agentCode": "K02",
+      "qrToken": "TOKEN-KGB-K02",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K03",
+      "agencyId": "KGB",
+      "agentCode": "K03",
+      "qrToken": "TOKEN-KGB-K03",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K04",
+      "agencyId": "KGB",
+      "agentCode": "K04",
+      "qrToken": "TOKEN-KGB-K04",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K05",
+      "agencyId": "KGB",
+      "agentCode": "K05",
+      "qrToken": "TOKEN-KGB-K05",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K06",
+      "agencyId": "KGB",
+      "agentCode": "K06",
+      "qrToken": "TOKEN-KGB-K06",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K07",
+      "agencyId": "KGB",
+      "agentCode": "K07",
+      "qrToken": "TOKEN-KGB-K07",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K08",
+      "agencyId": "KGB",
+      "agentCode": "K08",
+      "qrToken": "TOKEN-KGB-K08",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K09",
+      "agencyId": "KGB",
+      "agentCode": "K09",
+      "qrToken": "TOKEN-KGB-K09",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K10",
+      "agencyId": "KGB",
+      "agentCode": "K10",
+      "qrToken": "TOKEN-KGB-K10",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K11",
+      "agencyId": "KGB",
+      "agentCode": "K11",
+      "qrToken": "TOKEN-KGB-K11",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K12",
+      "agencyId": "KGB",
+      "agentCode": "K12",
+      "qrToken": "TOKEN-KGB-K12",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K13",
+      "agencyId": "KGB",
+      "agentCode": "K13",
+      "qrToken": "TOKEN-KGB-K13",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K14",
+      "agencyId": "KGB",
+      "agentCode": "K14",
+      "qrToken": "TOKEN-KGB-K14",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K15",
+      "agencyId": "KGB",
+      "agentCode": "K15",
+      "qrToken": "TOKEN-KGB-K15",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K16",
+      "agencyId": "KGB",
+      "agentCode": "K16",
+      "qrToken": "TOKEN-KGB-K16",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K17",
+      "agencyId": "KGB",
+      "agentCode": "K17",
+      "qrToken": "TOKEN-KGB-K17",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K18",
+      "agencyId": "KGB",
+      "agentCode": "K18",
+      "qrToken": "TOKEN-KGB-K18",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K19",
+      "agencyId": "KGB",
+      "agentCode": "K19",
+      "qrToken": "TOKEN-KGB-K19",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K20",
+      "agencyId": "KGB",
+      "agentCode": "K20",
+      "qrToken": "TOKEN-KGB-K20",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K21",
+      "agencyId": "KGB",
+      "agentCode": "K21",
+      "qrToken": "TOKEN-KGB-K21",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K22",
+      "agencyId": "KGB",
+      "agentCode": "K22",
+      "qrToken": "TOKEN-KGB-K22",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K23",
+      "agencyId": "KGB",
+      "agentCode": "K23",
+      "qrToken": "TOKEN-KGB-K23",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K24",
+      "agencyId": "KGB",
+      "agentCode": "K24",
+      "qrToken": "TOKEN-KGB-K24",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K25",
+      "agencyId": "KGB",
+      "agentCode": "K25",
+      "qrToken": "TOKEN-KGB-K25",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K26",
+      "agencyId": "KGB",
+      "agentCode": "K26",
+      "qrToken": "TOKEN-KGB-K26",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K27",
+      "agencyId": "KGB",
+      "agentCode": "K27",
+      "qrToken": "TOKEN-KGB-K27",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K28",
+      "agencyId": "KGB",
+      "agentCode": "K28",
+      "qrToken": "TOKEN-KGB-K28",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K29",
+      "agencyId": "KGB",
+      "agentCode": "K29",
+      "qrToken": "TOKEN-KGB-K29",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K30",
+      "agencyId": "KGB",
+      "agentCode": "K30",
+      "qrToken": "TOKEN-KGB-K30",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS117",
+      "agencyId": "SDECE",
+      "agentCode": "OSS117",
+      "qrToken": "TOKEN-SDECE-OSS117",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS118",
+      "agencyId": "SDECE",
+      "agentCode": "OSS118",
+      "qrToken": "TOKEN-SDECE-OSS118",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS119",
+      "agencyId": "SDECE",
+      "agentCode": "OSS119",
+      "qrToken": "TOKEN-SDECE-OSS119",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS120",
+      "agencyId": "SDECE",
+      "agentCode": "OSS120",
+      "qrToken": "TOKEN-SDECE-OSS120",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS121",
+      "agencyId": "SDECE",
+      "agentCode": "OSS121",
+      "qrToken": "TOKEN-SDECE-OSS121",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS122",
+      "agencyId": "SDECE",
+      "agentCode": "OSS122",
+      "qrToken": "TOKEN-SDECE-OSS122",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS123",
+      "agencyId": "SDECE",
+      "agentCode": "OSS123",
+      "qrToken": "TOKEN-SDECE-OSS123",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS124",
+      "agencyId": "SDECE",
+      "agentCode": "OSS124",
+      "qrToken": "TOKEN-SDECE-OSS124",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS125",
+      "agencyId": "SDECE",
+      "agentCode": "OSS125",
+      "qrToken": "TOKEN-SDECE-OSS125",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS126",
+      "agencyId": "SDECE",
+      "agentCode": "OSS126",
+      "qrToken": "TOKEN-SDECE-OSS126",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS127",
+      "agencyId": "SDECE",
+      "agentCode": "OSS127",
+      "qrToken": "TOKEN-SDECE-OSS127",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS128",
+      "agencyId": "SDECE",
+      "agentCode": "OSS128",
+      "qrToken": "TOKEN-SDECE-OSS128",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS129",
+      "agencyId": "SDECE",
+      "agentCode": "OSS129",
+      "qrToken": "TOKEN-SDECE-OSS129",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS130",
+      "agencyId": "SDECE",
+      "agentCode": "OSS130",
+      "qrToken": "TOKEN-SDECE-OSS130",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS131",
+      "agencyId": "SDECE",
+      "agentCode": "OSS131",
+      "qrToken": "TOKEN-SDECE-OSS131",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS132",
+      "agencyId": "SDECE",
+      "agentCode": "OSS132",
+      "qrToken": "TOKEN-SDECE-OSS132",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS133",
+      "agencyId": "SDECE",
+      "agentCode": "OSS133",
+      "qrToken": "TOKEN-SDECE-OSS133",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS134",
+      "agencyId": "SDECE",
+      "agentCode": "OSS134",
+      "qrToken": "TOKEN-SDECE-OSS134",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS135",
+      "agencyId": "SDECE",
+      "agentCode": "OSS135",
+      "qrToken": "TOKEN-SDECE-OSS135",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS136",
+      "agencyId": "SDECE",
+      "agentCode": "OSS136",
+      "qrToken": "TOKEN-SDECE-OSS136",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS137",
+      "agencyId": "SDECE",
+      "agentCode": "OSS137",
+      "qrToken": "TOKEN-SDECE-OSS137",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS138",
+      "agencyId": "SDECE",
+      "agentCode": "OSS138",
+      "qrToken": "TOKEN-SDECE-OSS138",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS139",
+      "agencyId": "SDECE",
+      "agentCode": "OSS139",
+      "qrToken": "TOKEN-SDECE-OSS139",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS140",
+      "agencyId": "SDECE",
+      "agentCode": "OSS140",
+      "qrToken": "TOKEN-SDECE-OSS140",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS141",
+      "agencyId": "SDECE",
+      "agentCode": "OSS141",
+      "qrToken": "TOKEN-SDECE-OSS141",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS142",
+      "agencyId": "SDECE",
+      "agentCode": "OSS142",
+      "qrToken": "TOKEN-SDECE-OSS142",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS143",
+      "agencyId": "SDECE",
+      "agentCode": "OSS143",
+      "qrToken": "TOKEN-SDECE-OSS143",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS144",
+      "agencyId": "SDECE",
+      "agentCode": "OSS144",
+      "qrToken": "TOKEN-SDECE-OSS144",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS145",
+      "agencyId": "SDECE",
+      "agentCode": "OSS145",
+      "qrToken": "TOKEN-SDECE-OSS145",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS146",
+      "agencyId": "SDECE",
+      "agentCode": "OSS146",
+      "qrToken": "TOKEN-SDECE-OSS146",
+      "sortOrder": 30,
+      "enabled": true
+    }
+  ],
+  "intelPool": [
+    {
+      "id": "PI001",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 1,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 1/30"
+    },
+    {
+      "id": "PI002",
+      "intelValue": "VICTOR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 2,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 2/30"
+    },
+    {
+      "id": "PI003",
+      "intelValue": "22:40",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 3,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 3/30"
+    },
+    {
+      "id": "PI004",
+      "intelValue": "KINGFISHER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 4,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 4/30"
+    },
+    {
+      "id": "PI005",
+      "intelValue": "WATERLOO",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 5,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 5/30"
+    },
+    {
+      "id": "PI006",
+      "intelValue": "SILVER FOX",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 6,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 6/30"
+    },
+    {
+      "id": "PI007",
+      "intelValue": "18",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 7,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 7/30"
+    },
+    {
+      "id": "PI008",
+      "intelValue": "BLUE LANTERN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 8,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 8/30"
+    },
+    {
+      "id": "PI009",
+      "intelValue": "HOTEL BRISTOL",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 9,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 9/30"
+    },
+    {
+      "id": "PI010",
+      "intelValue": "NIGHT TRAIN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 10,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 10/30"
+    },
+    {
+      "id": "PI011",
+      "intelValue": "WHITEHALL",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 11,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 11/30"
+    },
+    {
+      "id": "PI012",
+      "intelValue": "23:20",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 12,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 12/30"
+    },
+    {
+      "id": "PI013",
+      "intelValue": "BLACK TIE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 13,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 13/30"
+    },
+    {
+      "id": "PI014",
+      "intelValue": "CEDAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 14,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 14/30"
+    },
+    {
+      "id": "PI015",
+      "intelValue": "ROOM 214",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 15,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 15/30"
+    },
+    {
+      "id": "PI016",
+      "intelValue": "RED FOLDER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 16,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 16/30"
+    },
+    {
+      "id": "PI017",
+      "intelValue": "07:15",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 17,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 17/30"
+    },
+    {
+      "id": "PI018",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 18,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 18/30"
+    },
+    {
+      "id": "PI019",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 19,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 19/30"
+    },
+    {
+      "id": "PI020",
+      "intelValue": "FOG",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 20,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 20/30"
+    },
+    {
+      "id": "PI021",
+      "intelValue": "PICCADILLY",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 21,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 21/30"
+    },
+    {
+      "id": "PI022",
+      "intelValue": "31",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 22,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 22/30"
+    },
+    {
+      "id": "PI023",
+      "intelValue": "NORTHSTAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 23,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 23/30"
+    },
+    {
+      "id": "PI024",
+      "intelValue": "BLUE UMBRELLA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 24,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 24/30"
+    },
+    {
+      "id": "PI025",
+      "intelValue": "21:30",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 25,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 25/30"
+    },
+    {
+      "id": "PI026",
+      "intelValue": "MAYFAIR",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 26,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 26/30"
+    },
+    {
+      "id": "PI027",
+      "intelValue": "GREYHOUND",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 27,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 27/30"
+    },
+    {
+      "id": "PI028",
+      "intelValue": "VICTOR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 28,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 28/30"
+    },
+    {
+      "id": "PI029",
+      "intelValue": "44",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 29,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 29/30"
+    },
+    {
+      "id": "PI030",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 30,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 30/30"
+    },
+    {
+      "id": "PI031",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 1,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 1/30"
+    },
+    {
+      "id": "PI032",
+      "intelValue": "BELVEDERE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 2,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 2/30"
+    },
+    {
+      "id": "PI033",
+      "intelValue": "MERCURY",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 3,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 3/30"
+    },
+    {
+      "id": "PI034",
+      "intelValue": "17",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 4,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 4/30"
+    },
+    {
+      "id": "PI035",
+      "intelValue": "EAGLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 5,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 5/30"
+    },
+    {
+      "id": "PI036",
+      "intelValue": "POTOMAC",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 6,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 6/30"
+    },
+    {
+      "id": "PI037",
+      "intelValue": "21:10",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 7,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 7/30"
+    },
+    {
+      "id": "PI038",
+      "intelValue": "ROOM 312",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 8,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 8/30"
+    },
+    {
+      "id": "PI039",
+      "intelValue": "BLUEBIRD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 9,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 9/30"
+    },
+    {
+      "id": "PI040",
+      "intelValue": "VIENNA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 10,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 10/30"
+    },
+    {
+      "id": "PI041",
+      "intelValue": "RED FILE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 11,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 11/30"
+    },
+    {
+      "id": "PI042",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 12,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 12/30"
+    },
+    {
+      "id": "PI043",
+      "intelValue": "CAPITOL",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 13,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 13/30"
+    },
+    {
+      "id": "PI044",
+      "intelValue": "HAWK",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 14,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 14/30"
+    },
+    {
+      "id": "PI045",
+      "intelValue": "28",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 15,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 15/30"
+    },
+    {
+      "id": "PI046",
+      "intelValue": "HOTEL EUROPA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 16,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 16/30"
+    },
+    {
+      "id": "PI047",
+      "intelValue": "AMBER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 17,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 17/30"
+    },
+    {
+      "id": "PI048",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 18,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 18/30"
+    },
+    {
+      "id": "PI049",
+      "intelValue": "23:45",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 19,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 19/30"
+    },
+    {
+      "id": "PI050",
+      "intelValue": "GREEN LIGHT",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 20,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 20/30"
+    },
+    {
+      "id": "PI051",
+      "intelValue": "LIBERTY",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 21,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 21/30"
+    },
+    {
+      "id": "PI052",
+      "intelValue": "NIGHTJAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 22,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 22/30"
+    },
+    {
+      "id": "PI053",
+      "intelValue": "51",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 23,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 23/30"
+    },
+    {
+      "id": "PI054",
+      "intelValue": "BONN",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 24,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 24/30"
+    },
+    {
+      "id": "PI055",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 25,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 25/30"
+    },
+    {
+      "id": "PI056",
+      "intelValue": "SILVER DOLLAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 26,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 26/30"
+    },
+    {
+      "id": "PI057",
+      "intelValue": "20:15",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 27,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 27/30"
+    },
+    {
+      "id": "PI058",
+      "intelValue": "SAFEHOUSE 4",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 28,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 28/30"
+    },
+    {
+      "id": "PI059",
+      "intelValue": "MARBLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 29,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 29/30"
+    },
+    {
+      "id": "PI060",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 30,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 30/30"
+    },
+    {
+      "id": "PI061",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 1,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 1/30"
+    },
+    {
+      "id": "PI062",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 2,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 2/30"
+    },
+    {
+      "id": "PI063",
+      "intelValue": "NIGHTJAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 3,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 3/30"
+    },
+    {
+      "id": "PI064",
+      "intelValue": "23:10",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 4,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 4/30"
+    },
+    {
+      "id": "PI065",
+      "intelValue": "HOTEL EUROPA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 5,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 5/30"
+    },
+    {
+      "id": "PI066",
+      "intelValue": "ZARYA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 6,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 6/30"
+    },
+    {
+      "id": "PI067",
+      "intelValue": "19",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 7,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 7/30"
+    },
+    {
+      "id": "PI068",
+      "intelValue": "MOSKVA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 8,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 8/30"
+    },
+    {
+      "id": "PI069",
+      "intelValue": "21:50",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 9,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 9/30"
+    },
+    {
+      "id": "PI070",
+      "intelValue": "RED STAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 10,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 10/30"
+    },
+    {
+      "id": "PI071",
+      "intelValue": "DNEPR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 11,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 11/30"
+    },
+    {
+      "id": "PI072",
+      "intelValue": "ROOM 417",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 12,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 12/30"
+    },
+    {
+      "id": "PI073",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 13,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 13/30"
+    },
+    {
+      "id": "PI074",
+      "intelValue": "SOKOL",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 14,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 14/30"
+    },
+    {
+      "id": "PI075",
+      "intelValue": "32",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 15,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 15/30"
+    },
+    {
+      "id": "PI076",
+      "intelValue": "BERIOZKA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 16,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 16/30"
+    },
+    {
+      "id": "PI077",
+      "intelValue": "00:15",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 17,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 17/30"
+    },
+    {
+      "id": "PI078",
+      "intelValue": "BLACK SEA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 18,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 18/30"
+    },
+    {
+      "id": "PI079",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 19,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 19/30"
+    },
+    {
+      "id": "PI080",
+      "intelValue": "LENINGRAD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 20,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 20/30"
+    },
+    {
+      "id": "PI081",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 21,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 21/30"
+    },
+    {
+      "id": "PI082",
+      "intelValue": "46",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 22,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 22/30"
+    },
+    {
+      "id": "PI083",
+      "intelValue": "TUNDRA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 23,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 23/30"
+    },
+    {
+      "id": "PI084",
+      "intelValue": "20:40",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 24,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 24/30"
+    },
+    {
+      "id": "PI085",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 25,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 25/30"
+    },
+    {
+      "id": "PI086",
+      "intelValue": "RUBIN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 26,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 26/30"
+    },
+    {
+      "id": "PI087",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 27,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 27/30"
+    },
+    {
+      "id": "PI088",
+      "intelValue": "13",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 28,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 28/30"
+    },
+    {
+      "id": "PI089",
+      "intelValue": "SPUTNIK",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 29,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 29/30"
+    },
+    {
+      "id": "PI090",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 30,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 30/30"
+    },
+    {
+      "id": "PI091",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 1,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 1/30"
+    },
+    {
+      "id": "PI092",
+      "intelValue": "PARAPLUIE ROUGE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 2,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 2/30"
+    },
+    {
+      "id": "PI093",
+      "intelValue": "ALPHA 6",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 3,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 3/30"
+    },
+    {
+      "id": "PI094",
+      "intelValue": "LYS",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 4,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 4/30"
+    },
+    {
+      "id": "PI095",
+      "intelValue": "MONTPARNASSE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 5,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 5/30"
+    },
+    {
+      "id": "PI096",
+      "intelValue": "22:15",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 6,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 6/30"
+    },
+    {
+      "id": "PI097",
+      "intelValue": "CHAMBRE 208",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 7,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 7/30"
+    },
+    {
+      "id": "PI098",
+      "intelValue": "RENARD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 8,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 8/30"
+    },
+    {
+      "id": "PI099",
+      "intelValue": "BASTILLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 9,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 9/30"
+    },
+    {
+      "id": "PI100",
+      "intelValue": "37",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 10,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 10/30"
+    },
+    {
+      "id": "PI101",
+      "intelValue": "CAFÉ NOIR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 11,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 11/30"
+    },
+    {
+      "id": "PI102",
+      "intelValue": "DEAUVILLE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 12,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 12/30"
+    },
+    {
+      "id": "PI103",
+      "intelValue": "23:30",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 13,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 13/30"
+    },
+    {
+      "id": "PI104",
+      "intelValue": "TRICOLORE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 14,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 14/30"
+    },
+    {
+      "id": "PI105",
+      "intelValue": "RIVOLI",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 15,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 15/30"
+    },
+    {
+      "id": "PI106",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 16,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 16/30"
+    },
+    {
+      "id": "PI107",
+      "intelValue": "11",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 17,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 17/30"
+    },
+    {
+      "id": "PI108",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 18,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 18/30"
+    },
+    {
+      "id": "PI109",
+      "intelValue": "BELLEVILLE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 19,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 19/30"
+    },
+    {
+      "id": "PI110",
+      "intelValue": "20:20",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 20,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 20/30"
+    },
+    {
+      "id": "PI111",
+      "intelValue": "HIRONDELLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 21,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 21/30"
+    },
+    {
+      "id": "PI112",
+      "intelValue": "DOSSIER BLEU",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 22,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 22/30"
+    },
+    {
+      "id": "PI113",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 23,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 23/30"
+    },
+    {
+      "id": "PI114",
+      "intelValue": "42",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 24,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 24/30"
+    },
+    {
+      "id": "PI115",
+      "intelValue": "LYON",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 25,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 25/30"
+    },
+    {
+      "id": "PI116",
+      "intelValue": "MINUIT",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 26,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 26/30"
+    },
+    {
+      "id": "PI117",
+      "intelValue": "OPÉRA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 27,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 27/30"
+    },
+    {
+      "id": "PI118",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 28,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 28/30"
+    },
+    {
+      "id": "PI119",
+      "intelValue": "SAINT-CLOUD",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 29,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 29/30"
+    },
+    {
+      "id": "PI120",
+      "intelValue": "PARAPLUIE ROUGE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 30,
+      "enabled": true,
+      "notes": "Pool de renseignement personnel V1 · position 30/30"
+    }
+  ],
+  "locations": [
+    {
+      "id": "D01",
+      "name": "Dead Drop Alpha",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1LFu7RomMEOYzm8oZdy8MZwhn9KRgr-bA",
+      "enabled": true
+    },
+    {
+      "id": "D02",
+      "name": "Central téléphonique",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1sqSgErV2l6cCdDHaRZEPt-_lMRVpyVDT",
+      "enabled": true
+    },
+    {
+      "id": "D03",
+      "name": "Poste d'écoute",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=11cZkzw1Nclp9X7dkZ30RgK9D7FFpDaDO",
+      "enabled": true
+    },
+    {
+      "id": "D04",
+      "name": "Valise diplomatique",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1Jtxy_SgHbpkgFmUs9TyXy0jDOhZynj0p",
+      "enabled": true
+    },
+    {
+      "id": "D05",
+      "name": "Archives",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1UNvKTa51ayMsjC2GNJVbg0p4UIW6o46X",
+      "enabled": true
+    },
+    {
+      "id": "D06",
+      "name": "Radio clandestine",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=124BRH2DVDWpBr-IbBSzIRdpMkn533icC",
+      "enabled": true
+    },
+    {
+      "id": "D07",
+      "name": "Bureau du concierge",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1A2icmbHE5n0_BY0b-hClGgXyXnsAerFC",
+      "enabled": true
+    },
+    {
+      "id": "D08",
+      "name": "Consigne diplomatique",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1tr6k138YSYTrPhr8Jnce3CAA0eeLnRQB",
+      "enabled": true
+    },
+    {
+      "id": "D09",
+      "name": "Microfilm",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1cxhlSZzMcBctODy4gWghFhlVo6rkl1Qi",
+      "enabled": true
+    },
+    {
+      "id": "D10",
+      "name": "Bureau des télégrammes",
+      "description": "",
+      "imageUrl": "https://drive.google.com/uc?export=download&id=1pP1hlL0xGTceYqwY8xwY139_Zoxu__Hq",
+      "enabled": true
+    }
+  ],
+  "missionTemplates": [
+    {
+      "id": "M01",
+      "name": "Family Reunion",
+      "scope": "AGENT",
+      "type": "CONTACT_SAME_AGENCY",
+      "pointsAgent": 30,
+      "pointsAgency": 0,
+      "prerequisite": "",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M01",
+        "mission_name": "Family Reunion",
+        "phase": "1",
+        "scope": "AGENT",
+        "mission_type": "CONTACT_SAME_AGENCY",
+        "player_instruction": "Retrouvez 2 agents de votre agence. Utilisez votre protocole de reconnaissance, puis authentifiez chaque rencontre.",
+        "target_1": "2",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "SAME_AGENCY",
+        "expected_answer": "",
+        "points_agent": "30",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "Utilisez d'abord votre phrase d'approche.",
+        "hint_cost": "5",
+        "success_message": "Contact confirmé. Votre cellule se reforme.",
+        "failure_message": "Ce contact ne remplit pas la condition de la mission.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1gwhrFZlrdLXRpJ-FoMBzKmQ291mnOoX0",
+        "icon": "⌁",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M02",
+      "name": "Full Cell",
+      "scope": "AGENCY",
+      "type": "CONTACT_NETWORK",
+      "pointsAgent": 0,
+      "pointsAgency": 100,
+      "prerequisite": "M01",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M02",
+        "mission_name": "Full Cell",
+        "phase": "1",
+        "scope": "AGENCY",
+        "mission_type": "CONTACT_NETWORK",
+        "player_instruction": "Tous les membres de votre agence doivent être reliés au réseau par au moins un contact confirmé.",
+        "target_1": "ALL",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "NETWORK_CONNECTED",
+        "expected_answer": "",
+        "points_agent": "0",
+        "points_agency": "100",
+        "time_limit_sec": "",
+        "prerequisite": "M01",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "Cherchez les membres encore isolés.",
+        "hint_cost": "0",
+        "success_message": "Cellule opérationnelle : +100 points agence.",
+        "failure_message": "La cellule n'est pas encore complète.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1AYEi9xCN72HxY1omTmaZ17fr0gJCtlAN",
+        "icon": "◎",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M03",
+      "name": "Dead Drop",
+      "scope": "AGENT",
+      "type": "VISIT",
+      "pointsAgent": 20,
+      "pointsAgency": 0,
+      "prerequisite": "M01",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M03",
+        "mission_name": "Dead Drop",
+        "phase": "1",
+        "scope": "AGENT",
+        "mission_type": "VISIT",
+        "player_instruction": "Trouvez le Dead Drop Alpha et scannez son QR code.",
+        "target_1": "D01",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "",
+        "expected_answer": "",
+        "points_agent": "20",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M01",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "Cherchez la mention Dead Drop Alpha.",
+        "hint_cost": "5",
+        "success_message": "Dead Drop localisé : +20 points.",
+        "failure_message": "Ce n'est pas le bon point.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1Lz1dUUO9O8GVcMW18RBm1TVW-WyuWcjV",
+        "icon": "⌖",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M04",
+      "name": "Eyes Only",
+      "scope": "AGENT",
+      "type": "VISIT_ANSWER",
+      "pointsAgent": 30,
+      "pointsAgency": 0,
+      "prerequisite": "M03",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M04",
+        "mission_name": "Eyes Only",
+        "phase": "1",
+        "scope": "AGENT",
+        "mission_type": "VISIT_ANSWER",
+        "player_instruction": "Trouvez le Poste d'écoute, scannez son QR, puis entrez le mot écrit en rouge sur le document.",
+        "target_1": "D03",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "",
+        "expected_answer": "FALCON",
+        "points_agent": "30",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M03",
+        "intel_reward_id": "",
+        "max_attempts": "5",
+        "hint_text": "Le mot se trouve sur le document près du QR.",
+        "hint_cost": "5",
+        "success_message": "Information récupérée : +30 points.",
+        "failure_message": "Ce n'est pas la bonne réponse.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1SJ4phfU2zXRTVI_4QlxdzbJosu-lrYAr",
+        "icon": "◈",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M05",
+      "name": "Safe Route",
+      "scope": "AGENT",
+      "type": "SEQUENCE",
+      "pointsAgent": 50,
+      "pointsAgency": 0,
+      "prerequisite": "M03",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M05",
+        "mission_name": "Safe Route",
+        "phase": "1",
+        "scope": "AGENT",
+        "mission_type": "SEQUENCE",
+        "player_instruction": "Visitez dans cet ordre : Central téléphonique, Archives, Valise diplomatique.",
+        "target_1": "D02",
+        "target_2": "D05",
+        "target_3": "D04",
+        "target_criteria": "",
+        "expected_answer": "",
+        "points_agent": "50",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M03",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "L'écran doit rappeler la prochaine destination.",
+        "hint_cost": "5",
+        "success_message": "Itinéraire sécurisé : +50 points.",
+        "failure_message": "Ce n'est pas votre prochaine destination.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1-neZFAayTqkVf4LwYZjP7xF61HQ6ga4D",
+        "icon": "→",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M06",
+      "name": "Numbers Station",
+      "scope": "AGENT",
+      "type": "VISIT_ANSWER",
+      "pointsAgent": 50,
+      "pointsAgency": 0,
+      "prerequisite": "M04",
+      "intelRewardId": "I101",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M06",
+        "mission_name": "Numbers Station",
+        "phase": "2",
+        "scope": "AGENT",
+        "mission_type": "VISIT_ANSWER",
+        "player_instruction": "Trouvez la Radio clandestine. Décodez 2-5-18-12-9-14 avec 1=A, 2=B, 3=C...",
+        "target_1": "D06",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "",
+        "expected_answer": "BERLIN",
+        "points_agent": "50",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M04",
+        "intel_reward_id": "I101",
+        "max_attempts": "5",
+        "hint_text": "Remplacez chaque nombre par la lettre correspondante.",
+        "hint_cost": "5",
+        "success_message": "Message décodé. Renseignement ajouté au dossier.",
+        "failure_message": "Ce n'est pas le bon mot.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1p56jphK83EqwByKC48Cd0kuen8LL-p2e",
+        "icon": "◷",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M07",
+      "name": "Foreign Contact",
+      "scope": "AGENT",
+      "type": "CONTACT_OTHER_AGENCY",
+      "pointsAgent": 40,
+      "pointsAgency": 0,
+      "prerequisite": "M01",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M07",
+        "mission_name": "Foreign Contact",
+        "phase": "2",
+        "scope": "AGENT",
+        "mission_type": "CONTACT_OTHER_AGENCY",
+        "player_instruction": "Rencontrez un agent d'une autre agence et authentifiez la rencontre.",
+        "target_1": "1",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "OTHER_AGENCY",
+        "expected_answer": "",
+        "points_agent": "40",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M01",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "N'importe laquelle des trois agences adverses convient.",
+        "hint_cost": "5",
+        "success_message": "Contact étranger confirmé : +40 points.",
+        "failure_message": "Ce contact appartient à votre agence.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1AKAdTD03OPyEFBhpN6HhWyLN6ntq6K6A",
+        "icon": "◎",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M08",
+      "name": "The Courier",
+      "scope": "AGENT",
+      "type": "ANSWER",
+      "pointsAgent": 70,
+      "pointsAgency": 0,
+      "prerequisite": "M07",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M08",
+        "mission_name": "The Courier",
+        "phase": "2",
+        "scope": "AGENT",
+        "mission_type": "ANSWER",
+        "player_instruction": "L'un des agents 107, 207 ou 307 possède le mot recherché. Retrouvez-le et obtenez ce mot.",
+        "target_1": "107",
+        "target_2": "207",
+        "target_3": "307",
+        "target_criteria": "ONE_OF_THREE",
+        "expected_answer": "PARAPLUIE ROUGE",
+        "points_agent": "70",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M07",
+        "intel_reward_id": "",
+        "max_attempts": "5",
+        "hint_text": "Vous pouvez négocier ou échanger des renseignements.",
+        "hint_cost": "5",
+        "success_message": "Courrier identifié : +70 points.",
+        "failure_message": "Ce n'est pas le mot recherché.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1EdC1T-LVlA3AIGJna_MezAir9EjLXEr5",
+        "icon": "◆",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M09",
+      "name": "Loose Lips",
+      "scope": "AGENT",
+      "type": "ANSWER",
+      "pointsAgent": 80,
+      "pointsAgency": 0,
+      "prerequisite": "M07",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M09",
+        "mission_name": "Loose Lips",
+        "phase": "2",
+        "scope": "AGENT",
+        "mission_type": "ANSWER",
+        "player_instruction": "Obtenez le code opérationnel du KGB. Vous pouvez négocier, échanger ou bluffer.",
+        "target_1": "KGB",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "AGENCY_OPERATIONAL_CODE",
+        "expected_answer": "VOLGA",
+        "points_agent": "80",
+        "points_agency": "0",
+        "time_limit_sec": "",
+        "prerequisite": "M07",
+        "intel_reward_id": "",
+        "max_attempts": "5",
+        "hint_text": "Commencez par retrouver un contact KGB.",
+        "hint_cost": "5",
+        "success_message": "Code KGB confirmé : +80 points.",
+        "failure_message": "Ce code n'est pas celui du KGB.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1xOM5Ki60aNctcKLOrjlnkFb4fsAvdAOT",
+        "icon": "◆",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M10",
+      "name": "Rendezvous",
+      "scope": "AGENCY",
+      "type": "GROUP_VISIT",
+      "pointsAgent": 0,
+      "pointsAgency": 120,
+      "prerequisite": "M02",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M10",
+        "mission_name": "Rendezvous",
+        "phase": "3",
+        "scope": "AGENCY",
+        "mission_type": "GROUP_VISIT",
+        "player_instruction": "3 agents de votre agence doivent scanner le Dead Drop Alpha en moins de 2 minutes.",
+        "target_1": "D01",
+        "target_2": "3",
+        "target_3": "",
+        "target_criteria": "SAME_AGENCY",
+        "expected_answer": "",
+        "points_agent": "0",
+        "points_agency": "120",
+        "time_limit_sec": "120",
+        "prerequisite": "M02",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "Coordonnez-vous avant le premier scan.",
+        "hint_cost": "0",
+        "success_message": "Rendezvous confirmé : +120 points agence.",
+        "failure_message": "Il manque des agents ou le délai est dépassé.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1Fd1pIQjS0kDH3hD5hN1rep4r9pj-MjBM",
+        "icon": "◉",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M11",
+      "name": "Flash Transmission",
+      "scope": "AGENCY",
+      "type": "TIMED_VISIT_ANSWER",
+      "pointsAgent": 0,
+      "pointsAgency": 100,
+      "prerequisite": "E03",
+      "intelRewardId": "I102",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M11",
+        "mission_name": "Flash Transmission",
+        "phase": "3",
+        "scope": "AGENCY",
+        "mission_type": "TIMED_VISIT_ANSWER",
+        "player_instruction": "Vous avez 7 minutes pour atteindre le Poste d'écoute et répondre : dix minutes avant 23 h = ?",
+        "target_1": "D03",
+        "target_2": "",
+        "target_3": "",
+        "target_criteria": "",
+        "expected_answer": "22:50",
+        "points_agent": "0",
+        "points_agency": "100",
+        "time_limit_sec": "420",
+        "prerequisite": "E03",
+        "intel_reward_id": "I102",
+        "max_attempts": "5",
+        "hint_text": "23:00 moins 10 minutes.",
+        "hint_cost": "0",
+        "success_message": "Transmission décodée. Heure ajoutée au dossier d'agence.",
+        "failure_message": "Réponse incorrecte ou délai dépassé.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1eflyEJgYP8TeuR4sAHJKiznQzB5bsYQ1",
+        "icon": "◷",
+        "active": "TRUE"
+      }
+    },
+    {
+      "id": "M12",
+      "name": "Operation Checkmate",
+      "scope": "AGENCY",
+      "type": "FINAL_SUBMISSION",
+      "pointsAgent": 0,
+      "pointsAgency": 300,
+      "prerequisite": "E04",
+      "intelRewardId": "",
+      "enabled": true,
+      "legacy": {
+        "mission_id": "M12",
+        "mission_name": "Operation Checkmate",
+        "phase": "4",
+        "scope": "AGENCY",
+        "mission_type": "FINAL_SUBMISSION",
+        "player_instruction": "Transmettez CIBLE, LIEU, HEURE et CODE à partir des renseignements collectés.",
+        "target_1": "TARGET",
+        "target_2": "LOCATION",
+        "target_3": "TIME",
+        "target_criteria": "CODE",
+        "expected_answer": "CARSON|BERLIN|22:50|ORPHEUS",
+        "points_agent": "0",
+        "points_agency": "300",
+        "time_limit_sec": "",
+        "prerequisite": "E04",
+        "intel_reward_id": "",
+        "max_attempts": "99",
+        "hint_text": "Consultez le Dossier d'agence et échangez avec vos collègues.",
+        "hint_cost": "0",
+        "success_message": "OPERATION CHECKMATE accomplie : +300 points agence.",
+        "failure_message": "Une ou plusieurs informations sont incorrectes.",
+        "image_url": "https://drive.google.com/uc?export=download&id=1I4s3BNw7evARRxzbzRT2zAh5MyXGZokx",
+        "icon": "♜",
+        "active": "TRUE"
+      }
+    }
+  ],
+  "legacyIntel": [
+    {
+      "intel_id": "I001",
+      "intel_name": "Secret personnel 007",
+      "category": "SECRET",
+      "value": "ORPHEUS",
+      "owner_type": "AGENT",
+      "owner_id": "007",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "TRUE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I002",
+      "intel_name": "Secret personnel 008",
+      "category": "SECRET",
+      "value": "VICTOR",
+      "owner_type": "AGENT",
+      "owner_id": "008",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I003",
+      "intel_name": "Secret personnel 009",
+      "category": "TIME",
+      "value": "22:40",
+      "owner_type": "AGENT",
+      "owner_id": "009",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I004",
+      "intel_name": "Secret personnel 107",
+      "category": "LOCATION",
+      "value": "BELVEDERE",
+      "owner_type": "AGENT",
+      "owner_id": "107",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I005",
+      "intel_name": "Secret personnel 108",
+      "category": "SECRET",
+      "value": "MERCURY",
+      "owner_type": "AGENT",
+      "owner_id": "108",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I006",
+      "intel_name": "Secret personnel 109",
+      "category": "OTHER",
+      "value": "17",
+      "owner_type": "AGENT",
+      "owner_id": "109",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I007",
+      "intel_name": "Secret personnel 207",
+      "category": "SECRET",
+      "value": "NIGHTJAR",
+      "owner_type": "AGENT",
+      "owner_id": "207",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I008",
+      "intel_name": "Secret personnel 208",
+      "category": "TIME",
+      "value": "23:10",
+      "owner_type": "AGENT",
+      "owner_id": "208",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I009",
+      "intel_name": "Secret personnel 209",
+      "category": "LOCATION",
+      "value": "HOTEL EUROPA",
+      "owner_type": "AGENT",
+      "owner_id": "209",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I010",
+      "intel_name": "Secret personnel 307",
+      "category": "SECRET",
+      "value": "PARAPLUIE ROUGE",
+      "owner_type": "AGENT",
+      "owner_id": "307",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I011",
+      "intel_name": "Secret personnel 308",
+      "category": "TARGET",
+      "value": "CARSON",
+      "owner_type": "AGENT",
+      "owner_id": "308",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "TRUE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I012",
+      "intel_name": "Secret personnel 309",
+      "category": "OTHER",
+      "value": "ALPHA 6",
+      "owner_type": "AGENT",
+      "owner_id": "309",
+      "source_mission": "",
+      "shareable": "TRUE",
+      "final_clue": "FALSE",
+      "active": "TRUE",
+      "notes": "Renseignement personnel."
+    },
+    {
+      "intel_id": "I101",
+      "intel_name": "Numbers Station",
+      "category": "LOCATION",
+      "value": "BERLIN",
+      "owner_type": "SYSTEM",
+      "owner_id": "",
+      "source_mission": "M06",
+      "shareable": "TRUE",
+      "final_clue": "TRUE",
+      "active": "TRUE",
+      "notes": "Versé au dossier après réussite."
+    },
+    {
+      "intel_id": "I102",
+      "intel_name": "Flash Transmission",
+      "category": "TIME",
+      "value": "22:50",
+      "owner_type": "SYSTEM",
+      "owner_id": "",
+      "source_mission": "M11",
+      "shareable": "TRUE",
+      "final_clue": "TRUE",
+      "active": "TRUE",
+      "notes": "Versé au dossier agence après réussite."
+    }
+  ]
+}

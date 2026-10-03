@@ -1,0 +1,753 @@
+--- a/functions/index.js
++++ b/functions/index.js
+@@ -93,11 +93,25 @@
+   },
+   M08: {
+     id: "M08", name: "The Courier", scope: "PERSONAL", type: "INTEL_SUBMIT",
+-    pointsAgent: 70, pointsAgency: 0, prerequisite: ["M06"], sequenceOrder: 10, answer: "ORPHEUS"
++    pointsAgent: 70, pointsAgency: 0, prerequisite: ["M06"], sequenceOrder: 10, answer: "ORPHEUS",
++    adaptiveIntel: true, hintMode: "LENGTH_INITIAL",
++    targetPool: [
++      "ORPHEUS", "VICTOR", "KINGFISHER", "CEDAR", "NORTHSTAR", "NIGHTJAR",
++      "MERCURY", "EAGLE", "BLUEBIRD", "HAWK", "AMBER", "LIBERTY",
++      "MARBLE", "GREYHOUND", "BELVEDERE", "RENARD", "HIRONDELLE", "TRICOLORE",
++      "NIGHTFALL", "RAVEN", "PHOENIX", "SAPPHIRE", "MONARCH", "LANTERN"
++    ]
+   },
+   M09: {
+     id: "M09", name: "Loose Lips", scope: "PERSONAL", type: "INTEL_SUBMIT",
+-    pointsAgent: 80, pointsAgency: 0, prerequisite: ["M08"], sequenceOrder: 11, answer: "VOLGA"
++    pointsAgent: 80, pointsAgency: 0, prerequisite: ["M08"], sequenceOrder: 11, answer: "VOLGA",
++    adaptiveIntel: true, hintMode: "LENGTH_INITIAL",
++    targetPool: [
++      "VOLGA", "ZARYA", "DNEPR", "SOKOL", "RUBIN", "TUNDRA",
++      "SPUTNIK", "MOSKVA", "BERIOZKA", "VOSTOK", "NEVA", "TAIGA",
++      "BAIKAL", "URAL", "KREMLIN", "BALTIKA", "SIBIR", "ALMAZ",
++      "VIKHR", "ORBITA", "ZVEZDA", "RAKETA", "GRANIT", "KOMETA"
++    ]
+   },
+   M10: {
+     id: "M10", name: "Rendezvous", scope: "AGENCY", type: "GROUP_VISIT",
+@@ -132,8 +146,8 @@
+   M05: { icon: "→", instruction: "Suivez les relais dans l'ordre indiqué par le terminal : Central téléphonique → Archives → Valise diplomatique." },
+   M15: { icon: "△", instruction: "Triangulez le signal : trouvez et scannez 3 points de terrain différents avant la fin du compte à rebours." },
+   M06: { icon: "◷", instruction: "Trouvez la Radio clandestine, scannez son QR et décodez la transmission." },
+-  M08: { icon: "◆", instruction: "Retrouvez le mot de passe du courrier. Un autre agent possède ce renseignement. Négociez, échangez ou bluffez pour l'obtenir." },
+-  M09: { icon: "◆", instruction: "Découvrez le nom de code de l'opération secrète du KGB. Ce renseignement circule parmi les agents. Négociez, échangez ou bluffez pour l'obtenir." },
++  M08: { icon: "◆", instruction: "Retrouvez le mot de passe du courrier qui vous a été assigné. Ce renseignement est détenu par plusieurs agents présents : négociez, échangez ou bluffez pour l'obtenir." },
++  M09: { icon: "◆", instruction: "Découvrez le nom de code de l'opération secrète qui vous a été assignée. Ce renseignement circule parmi plusieurs agents présents." },
+   M10: { icon: "◉", instruction: "3 agents de votre agence doivent scanner Dead Drop Alpha dans une fenêtre de 2 minutes." },
+   M11: { icon: "◷", instruction: "Une transmission prioritaire vient d'être détectée. Rejoignez immédiatement le Poste d'écoute et interceptez-la avant la fin du compte à rebours." },
+   M12: { icon: "♜", instruction: "Reconstituez le dossier final de l'opération : identité de la cible, ville de l'opération, heure du rendez-vous et mot de passe du courrier." }
+@@ -158,7 +172,9 @@
+   const merged = {
+     ...base,
+     name: clean(data.name) || base.name,
+-    scope: clean(data.scope).toUpperCase() || base.scope,
++    // PERSONAL / AGENCY est structurel : une ancienne valeur Firestore
++    // ne peut pas changer la nature canonique d'une mission.
++    scope: base.scope,
+     type: clean(data.type).toUpperCase() || base.type,
+     enabled: data.enabled !== false,
+     sequenceOrder: Number.isFinite(Number(data.sequenceOrder ?? params.sequenceOrder))
+@@ -185,6 +201,15 @@
+   if (["M04", "M06", "M08", "M09", "M11"].includes(id)) {
+     merged.answer = clean(params.answer || base.answer);
+   }
++  if (["M08", "M09"].includes(id)) {
++    merged.adaptiveIntel = params.adaptiveIntel !== false;
++    merged.hintMode = clean(params.hintMode || base.hintMode || "LENGTH_INITIAL").toUpperCase();
++    const pool = Array.isArray(params.targetPool)
++      ? params.targetPool
++      : clean(params.targetPool).split(/[\n,;|]+/);
++    merged.targetPool = pool.map(clean).filter(Boolean);
++    if (merged.targetPool.length < 2) merged.targetPool = [...(base.targetPool || [])];
++  }
+   if (id === "M05") {
+     const route = Array.isArray(params.route)
+       ? params.route
+@@ -279,6 +304,8 @@
+       ordered: m.ordered === true,
+       rewardMode: clean(m.rewardMode),
+       uniqueTargetPerAgency: m.uniqueTargetPerAgency !== false,
++      adaptiveIntel: m.adaptiveIntel !== false && ["M08", "M09"].includes(id),
++      hintMode: clean(m.hintMode),
+       answerPrompt: clean(m.answerPrompt),
+       transmission: clean(m.transmission),
+       decoderHint: clean(m.decoderHint)
+@@ -1569,6 +1596,9 @@
+     ordered: m.ordered === true,
+     rewardMode: clean(m.rewardMode),
+     uniqueTargetPerAgency: m.uniqueTargetPerAgency !== false,
++    adaptiveIntel: m.adaptiveIntel !== false && ["M08", "M09"].includes(m.id),
++    hintMode: clean(m.hintMode),
++    targetPool: Array.isArray(m.targetPool) ? [...m.targetPool] : [],
+     transmission: clean(m.transmission),
+     decoderHint: clean(m.decoderHint),
+     intelReward: m.intelReward ? clone(m.intelReward) : null,
+@@ -1632,6 +1662,21 @@
+   };
+ });
+ 
++
++exports.getIntelNetworkStatus = onCall(async request => {
++  requireOrganizer(request);
++  const runtime = await db.collection("runtime").doc("active").get();
++  if (!runtime.exists || !runtime.data().sessionId) {
++    return { ok: true, sessionId: "", playerCount: 0, missions: {} };
++  }
++  const sessionId = runtime.data().sessionId;
++  const snap = await db.collection("sessions").doc(sessionId).collection("admin").doc("intelNetwork").get();
++  if (!snap.exists) {
++    return { ok: true, sessionId, playerCount: Number(runtime.data().playerCount || 0), missions: {}, legacySession: true };
++  }
++  return { ok: true, sessionId, ...snap.data() };
++});
++
+ exports.saveAppSettings = onCall(async request => {
+   requireOrganizer(request);
+   const data = request.data || {};
+@@ -1789,6 +1834,15 @@
+     params.rewardMode = clean(data.rewardMode || current.rewardMode || "APPROACH_PHRASE").toUpperCase();
+     params.uniqueTargetPerAgency = data.uniqueTargetPerAgency !== false;
+   }
++  if (["M08", "M09"].includes(id)) {
++    params.adaptiveIntel = data.adaptiveIntel !== false;
++    params.hintMode = clean(data.hintMode || current.hintMode || "LENGTH_INITIAL").toUpperCase();
++    const pool = Array.isArray(data.targetPool)
++      ? data.targetPool
++      : clean(data.targetPool).split(/[\n,;|]+/);
++    params.targetPool = uniqueStrings(pool);
++    if (params.targetPool.length < 2) params.targetPool = [...(current.targetPool || [])];
++  }
+   if (["M04", "M06", "M11"].includes(id)) params.answerPrompt = clean(data.answerPrompt);
+   if (["M06", "M11"].includes(id)) {
+     params.transmission = clean(data.transmission);
+@@ -1836,6 +1890,144 @@
+   return { ok: true, missionId: id, mission: missionAdminPayload(MISSION[id]) };
+ });
+ 
++
++function intelNetworkProfile(playerCount) {
++  const n = Math.max(1, Number(playerCount || 1));
++  if (n <= 19) return { targetCount: 4, label: "petite cellule" };
++  if (n <= 29) return { targetCount: 6, label: "cellule moyenne" };
++  if (n <= 49) return { targetCount: 10, label: "grande cellule" };
++  if (n <= 79) return { targetCount: 14, label: "réseau étendu" };
++  return { targetCount: 20, label: "réseau massif" };
++}
++
++function uniqueStrings(values) {
++  const seen = new Set();
++  const out = [];
++  for (const value of values || []) {
++    const v = clean(value).toUpperCase();
++    if (!v || seen.has(v)) continue;
++    seen.add(v);
++    out.push(v);
++  }
++  return out;
++}
++
++function shuffled(values) {
++  const out = [...values];
++  for (let i = out.length - 1; i > 0; i -= 1) {
++    const j = crypto.randomInt(0, i + 1);
++    [out[i], out[j]] = [out[j], out[i]];
++  }
++  return out;
++}
++
++function interleaveSelectedByAgency(selected) {
++  const queues = {};
++  for (const agencyId of AGENCY_ORDER) {
++    queues[agencyId] = selected.filter(row => row.agencyId === agencyId);
++  }
++  const out = [];
++  let index = 0;
++  while (out.length < selected.length) {
++    let added = false;
++    for (const agencyId of AGENCY_ORDER) {
++      if (queues[agencyId][index]) {
++        out.push(queues[agencyId][index]);
++        added = true;
++      }
++    }
++    if (!added) break;
++    index += 1;
++  }
++  return out;
++}
++
++function intelHint(value, mode = "LENGTH_INITIAL") {
++  const raw = clean(value).toUpperCase();
++  const letters = Array.from(raw).filter(ch => /[A-ZÀ-ÖØ-Ý]/i.test(ch)).length;
++  const first = raw.replace(/^[^A-ZÀ-ÖØ-Ý0-9]+/i, "").charAt(0) || "?";
++  const normalizedMode = clean(mode).toUpperCase();
++  if (normalizedMode === "LENGTH") return `${letters} lettre${letters > 1 ? "s" : ""}`;
++  if (normalizedMode === "INITIAL") return `commence par ${first}`;
++  if (normalizedMode === "NONE") return "Aucun indice supplémentaire";
++  return `${letters} lettre${letters > 1 ? "s" : ""} · commence par ${first}`;
++}
++
++function buildAdaptiveIntelNetwork(selected, missionId, mission, offsetSeed = 1) {
++  const ordered = interleaveSelectedByAgency(selected);
++  const profile = intelNetworkProfile(ordered.length);
++  const configuredPool = uniqueStrings(mission.targetPool || []);
++  const fallback = uniqueStrings((MISSION_DEFAULTS[missionId] && MISSION_DEFAULTS[missionId].targetPool) || []);
++  const sourcePool = configuredPool.length >= 2 ? configuredPool : fallback;
++  const maxTargets = Math.max(2, Math.min(profile.targetCount, sourcePool.length, Math.floor(ordered.length / 2)));
++  const targets = shuffled(sourcePool).slice(0, maxTargets);
++
++  if (targets.length < 2) {
++    throw new HttpsError("failed-precondition", `${mission.name}: le pool adaptatif doit contenir au moins 2 renseignements.`);
++  }
++
++  const byPlayer = {};
++  const targetRows = {};
++  targets.forEach(value => {
++    targetRows[value] = { value, holders: [], seekers: [] };
++  });
++
++  // Chaque joueur reçoit exactement un renseignement de ce réseau.
++  ordered.forEach((item, index) => {
++    const value = targets[index % targets.length];
++    const code = canonicalAgentCode(item.agencyId, item.agent.agentCode);
++    byPlayer[item.agent.id] = byPlayer[item.agent.id] || {};
++    byPlayer[item.agent.id].secret = value;
++    targetRows[value].holders.push({ playerId: item.agent.id, agentCode: code, agencyId: item.agencyId });
++  });
++
++  // Les recherches sont équilibrées et jamais dirigées vers son propre secret.
++  ordered.forEach((item, index) => {
++    const ownValue = byPlayer[item.agent.id].secret;
++    let shift = Math.max(1, Number(offsetSeed || 1)) % targets.length;
++    if (!shift) shift = 1;
++    let targetValue = targets[(index + shift) % targets.length];
++    if (targetValue === ownValue) targetValue = targets[(index + shift + 1) % targets.length];
++    const code = canonicalAgentCode(item.agencyId, item.agent.agentCode);
++    const holderCount = targetRows[targetValue].holders.length;
++    const objective = {
++      answer: targetValue,
++      hint: intelHint(targetValue, mission.hintMode),
++      holderCount,
++      targetType: missionId === "M08" ? "COURIER_PASSWORD" : "OPERATION_CODE"
++    };
++    byPlayer[item.agent.id].objective = objective;
++    targetRows[targetValue].seekers.push({ playerId: item.agent.id, agentCode: code, agencyId: item.agencyId });
++  });
++
++  const rows = Object.values(targetRows);
++  const holderCounts = rows.map(row => row.holders.length);
++  const seekerCounts = rows.map(row => row.seekers.length);
++  return {
++    missionId,
++    missionName: mission.name,
++    profile,
++    targetCount: targets.length,
++    minHolders: Math.min(...holderCounts),
++    maxHolders: Math.max(...holderCounts),
++    maxSeekers: Math.max(...seekerCounts),
++    byPlayer,
++    targets: rows
++  };
++}
++
++function safeIntelNetworkSummary(network) {
++  return {
++    missionId: network.missionId,
++    missionName: network.missionName,
++    targetCount: network.targetCount,
++    minHolders: network.minHolders,
++    maxHolders: network.maxHolders,
++    maxSeekers: network.maxSeekers,
++    profileLabel: network.profile.label
++  };
++}
++
+ exports.createSession = onCall(async request => {
+   await refreshMissionConfig();
+   requireOrganizer(request);
+@@ -1898,6 +2090,14 @@
+     }
+   }
+ 
++  const adaptiveNetworks = {};
++  if (MISSION.M08.adaptiveIntel !== false) {
++    adaptiveNetworks.M08 = buildAdaptiveIntelNetwork(selected, "M08", MISSION.M08, 1);
++  }
++  if (MISSION.M09.adaptiveIntel !== false) {
++    adaptiveNetworks.M09 = buildAdaptiveIntelNetwork(selected, "M09", MISSION.M09, 2);
++  }
++
+   const sessionId = sessionIdNow();
+   const sessionRef = db.collection("sessions").doc(sessionId);
+   const batch = db.batch();
+@@ -1914,7 +2114,10 @@
+     pausedAt: null,
+     totalPausedMs: 0,
+     endedAt: null,
+-    schemaVersion: "0.5-races-infiltration"
++    schemaVersion: "0.7-adaptive-intel",
++    intelNetworkSummary: Object.fromEntries(
++      Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])
++    )
+   });
+ 
+   for (const agencyId of AGENCY_ORDER) {
+@@ -2018,6 +2221,41 @@
+       secretIntelId: intel.id,
+       secretIntelValue: intel.intelValue,
+       secretIntelCategory: intel.category || "INTEL",
++      confidentialIntel: [
++        {
++          id: `LEGACY-${intel.id}`,
++          label: "RENSEIGNEMENT CONFIDENTIEL",
++          category: intel.category || "INTEL",
++          value: intel.intelValue,
++          source: "LEGACY"
++        },
++        ...(adaptiveNetworks.M08 ? [{
++          id: `M08-${adaptiveNetworks.M08.byPlayer[agent.id].secret}`,
++          label: "MOT DE PASSE INTERCEPTÉ",
++          category: "COURIER_PASSWORD",
++          value: adaptiveNetworks.M08.byPlayer[agent.id].secret,
++          source: "M08_NETWORK"
++        }] : []),
++        ...(adaptiveNetworks.M09 ? [{
++          id: `M09-${adaptiveNetworks.M09.byPlayer[agent.id].secret}`,
++          label: "NOM D'OPÉRATION INTERCEPTÉ",
++          category: "OPERATION_CODE",
++          value: adaptiveNetworks.M09.byPlayer[agent.id].secret,
++          source: "M09_NETWORK"
++        }] : [])
++      ],
++      intelObjectives: {
++        ...(adaptiveNetworks.M08 ? { M08: {
++          hint: adaptiveNetworks.M08.byPlayer[agent.id].objective.hint,
++          holderCount: adaptiveNetworks.M08.byPlayer[agent.id].objective.holderCount,
++          targetType: adaptiveNetworks.M08.byPlayer[agent.id].objective.targetType
++        } } : {}),
++        ...(adaptiveNetworks.M09 ? { M09: {
++          hint: adaptiveNetworks.M09.byPlayer[agent.id].objective.hint,
++          holderCount: adaptiveNetworks.M09.byPlayer[agent.id].objective.holderCount,
++          targetType: adaptiveNetworks.M09.byPlayer[agent.id].objective.targetType
++        } } : {})
++      },
+       score: 0,
+       state: "READY",
+       completedMissionIds: normalized.completedMissionIds,
+@@ -2026,6 +2264,13 @@
+       acquiredIntel: [],
+       createdAt: now
+     });
++
++    batch.set(sessionRef.collection("privateIntelObjectives").doc(agent.id), {
++      playerId: agent.id,
++      M08: adaptiveNetworks.M08 ? adaptiveNetworks.M08.byPlayer[agent.id].objective : null,
++      M09: adaptiveNetworks.M09 ? adaptiveNetworks.M09.byPlayer[agent.id].objective : null,
++      createdAt: now
++    });
+   }
+ 
+   batch.set(sessionRef.collection("public").doc("appConfig"), {
+@@ -2038,6 +2283,21 @@
+     updatedAt: now
+   });
+ 
++  batch.set(sessionRef.collection("admin").doc("intelNetwork"), {
++    playerCount,
++    createdAt: now,
++    missions: Object.fromEntries(Object.entries(adaptiveNetworks).map(([id, network]) => [id, {
++      ...safeIntelNetworkSummary(network),
++      targets: network.targets
++    }]))
++  });
++
++  batch.set(sessionRef.collection("public").doc("intelNetwork"), {
++    playerCount,
++    missions: Object.fromEntries(Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])),
++    updatedAt: now
++  });
++
+   batch.set(db.collection("runtime").doc("active"), {
+     sessionId,
+     status: "READY",
+@@ -2053,6 +2313,9 @@
+     sessionId,
+     playerCount,
+     distribution,
++    intelNetworkSummary: Object.fromEntries(
++      Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])
++    ),
+     cards: AGENCY_ORDER.map(agencyId => ({
+       agencyId,
+       agents: selected
+@@ -3426,7 +3689,16 @@
+     throw new HttpsError("failed-precondition", "Rejoignez d'abord le point indiqué et scannez son QR.");
+   }
+ 
+-  if (normalizeAnswer(answer) !== normalizeAnswer(mission.answer)) {
++  let expectedAnswer = mission.answer;
++  if (mission.adaptiveIntel !== false) {
++    const privateSnap = await db.collection("sessions").doc(sessionId)
++      .collection("privateIntelObjectives").doc(playerId).get();
++    const privateData = privateSnap.exists ? privateSnap.data() : {};
++    const objective = privateData && privateData[missionId];
++    if (objective && objective.answer) expectedAnswer = objective.answer;
++  }
++
++  if (normalizeAnswer(answer) !== normalizeAnswer(expectedAnswer)) {
+     await db.runTransaction(async tx => {
+       const latestSnap = await tx.get(playerRef);
+       if (!latestSnap.exists) return;
+--- a/public/app.js
++++ b/public/app.js
+@@ -39,8 +39,8 @@
+   M05: { name: "Safe Route", scope: "PERSONAL", type: "SEQUENCE", points: 50, pointsAgency: 0, icon: "→", sequenceOrder: 7, instruction: "Suivez les relais dans l'ordre indiqué par le terminal : Central téléphonique → Archives → Valise diplomatique.", prerequisite: "M14" },
+   M15: { name: "Triangulation", scope: "PERSONAL", type: "QR_RACE", points: 70, pointsAgency: 0, icon: "△", sequenceOrder: 8, durationMinutes: 7, requiredScans: 3, instruction: "Triangulez le signal : trouvez et scannez 3 points de terrain différents avant la fin du compte à rebours.", prerequisite: "M05" },
+   M06: { name: "Numbers Station", scope: "PERSONAL", type: "VISIT_ANSWER", points: 50, pointsAgency: 0, icon: "◷", sequenceOrder: 9, instruction: "Trouvez la Radio clandestine, scannez son QR et décodez la transmission.", prerequisite: "M15" },
+-  M08: { name: "The Courier", scope: "PERSONAL", type: "INTEL_SUBMIT", points: 70, pointsAgency: 0, icon: "◆", sequenceOrder: 10, instruction: "Retrouvez le mot de passe du courrier. Un autre agent possède ce renseignement. Négociez, échangez ou bluffez pour l'obtenir.", prerequisite: "M06" },
+-  M09: { name: "Loose Lips", scope: "PERSONAL", type: "INTEL_SUBMIT", points: 80, pointsAgency: 0, icon: "◆", sequenceOrder: 11, instruction: "Découvrez le nom de code de l'opération secrète du KGB. Ce renseignement circule parmi les agents. Négociez, échangez ou bluffez pour l'obtenir.", prerequisite: "M08" },
++  M08: { name: "The Courier", scope: "PERSONAL", type: "INTEL_SUBMIT", points: 70, pointsAgency: 0, icon: "◆", sequenceOrder: 10, instruction: "Retrouvez le mot de passe du courrier qui vous a été assigné. Ce renseignement est détenu par plusieurs agents présents : négociez, échangez ou bluffez pour l'obtenir.", prerequisite: "M06" },
++  M09: { name: "Loose Lips", scope: "PERSONAL", type: "INTEL_SUBMIT", points: 80, pointsAgency: 0, icon: "◆", sequenceOrder: 11, instruction: "Découvrez le nom de code de l'opération secrète qui vous a été assignée. Ce renseignement circule parmi plusieurs agents présents.", prerequisite: "M08" },
+   M10: { name: "Rendezvous", scope: "AGENCY", type: "GROUP_VISIT", points: 120, icon: "◉", instruction: "3 agents de votre agence doivent scanner Dead Drop Alpha dans une fenêtre de 2 minutes.", prerequisite: "M02" },
+   M11: { name: "Flash Transmission", scope: "AGENCY", type: "TIMED_VISIT_ANSWER", points: 100, icon: "◷", instruction: "Une transmission prioritaire vient d'être détectée. Rejoignez immédiatement le Poste d'écoute et interceptez-la avant la fin du compte à rebours.", durationMinutes: 15 },
+   M12: { name: "Operation Checkmate", scope: "AGENCY", type: "FINAL_SUBMISSION", points: 300, icon: "♜", instruction: "Reconstituez le dossier final de l'opération : identité de la cible, ville de l'opération, heure du rendez-vous et mot de passe du courrier.", prerequisite: "M11" }
+@@ -487,8 +487,20 @@
+   if (["M08", "M09"].includes(missionId)) {
+     const placeholder = missionId === "M08"
+       ? "MOT DE PASSE DU COURRIER"
+-      : "NOM DE CODE DE L'OPÉRATION KGB";
++      : "NOM DE CODE DE L'OPÉRATION";
++    const objective = currentPlayer && currentPlayer.intelObjectives
++      ? currentPlayer.intelObjectives[missionId]
++      : null;
++    const hint = objective && objective.hint
++      ? objective.hint
++      : "Renseignement à identifier auprès des autres agents.";
++    const holderCount = Number(objective && objective.holderCount || 0);
+     return `
++      <div class="notice compact intel-objective">
++        <div class="eyebrow">RENSEIGNEMENT RECHERCHÉ</div>
++        <strong>${esc(hint)}</strong>
++        ${holderCount ? `<p class="muted compact-text">Ce renseignement est détenu par ${holderCount} agent${holderCount > 1 ? "s" : ""} actif${holderCount > 1 ? "s" : ""} dans cette partie.</p>` : ""}
++      </div>
+       <div class="mission-form">
+         <input class="input compact-input" id="intel-${missionId}" placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="characters">
+         <button class="button primary mission-action" data-action="submit-intel" data-mission="${missionId}">TRANSMETTRE</button>
+@@ -1135,7 +1147,18 @@
+   const parts = [];
+   if (id === "M01") parts.push(settingField("Contacts requis", `mission-${id}-requiredContacts`, m.requiredContacts || 2, "number"));
+   if (["M03", "M04", "M06", "M10", "M11"].includes(id)) parts.push(settingField("Lieu / QR", `mission-${id}-locationId`, m.locationId || ""));
+-  if (["M04", "M06", "M08", "M09", "M11"].includes(id)) parts.push(settingField("Réponse attendue", `mission-${id}-answer`, m.answer || ""));
++  if (["M04", "M06", "M11"].includes(id)) parts.push(settingField("Réponse attendue", `mission-${id}-answer`, m.answer || ""));
++  if (["M08", "M09"].includes(id)) {
++    parts.push(settingCheckbox("Réseau de renseignements adaptatif", `mission-${id}-adaptiveIntel`, m.adaptiveIntel !== false, "Les cibles sont réparties automatiquement selon le nombre de joueurs et uniquement parmi des informations détenues dans la session."));
++    parts.push(settingSelect("Indice joueur", `mission-${id}-hintMode`, m.hintMode || "LENGTH_INITIAL", [
++      ["LENGTH_INITIAL", "Nombre de lettres + première lettre"],
++      ["LENGTH", "Nombre de lettres uniquement"],
++      ["INITIAL", "Première lettre uniquement"],
++      ["NONE", "Aucun indice"]
++    ]));
++    parts.push(settingTextarea("Pool de renseignements", `mission-${id}-targetPool`, (m.targetPool || []).join("\n"), "1 par ligne ou séparés par virgules. Le moteur choisit automatiquement combien en utiliser selon la taille de la partie."));
++    parts.push(settingField("Réponse de secours (adaptatif désactivé)", `mission-${id}-answer`, m.answer || ""));
++  }
+   if (["M04", "M06", "M11"].includes(id)) parts.push(settingField("Question affichée", `mission-${id}-answerPrompt`, m.answerPrompt || ""));
+   if (id === "M05") parts.push(settingField("Route (séparée par >)", `mission-${id}-route`, (m.route || []).join(" > ")));
+   if (id === "M10") {
+@@ -1404,6 +1427,11 @@
+         if (id === "M01") payload.requiredContacts = Number(value(`mission-${id}-requiredContacts`) || 2);
+         if (["M03", "M04", "M06", "M10", "M11"].includes(id)) payload.locationId = value(`mission-${id}-locationId`);
+         if (["M04", "M06", "M08", "M09", "M11"].includes(id)) payload.answer = value(`mission-${id}-answer`);
++        if (["M08", "M09"].includes(id)) {
++          payload.adaptiveIntel = checked(`mission-${id}-adaptiveIntel`);
++          payload.hintMode = value(`mission-${id}-hintMode`);
++          payload.targetPool = value(`mission-${id}-targetPool`);
++        }
+         if (["M04", "M06", "M11"].includes(id)) payload.answerPrompt = value(`mission-${id}-answerPrompt`);
+         if (id === "M05") payload.route = value(`mission-${id}-route`);
+         if (id === "M10") {
+@@ -1472,6 +1500,54 @@
+   }
+ }
+ 
++async function refreshOrganizerIntelNetwork() {
++  const box = document.getElementById("intelNetworkStatus");
++  if (!box || !auth.currentUser || auth.currentUser.isAnonymous) return;
++  try {
++    const response = await call("getIntelNetworkStatus")({});
++    const data = response.data || {};
++    const missions = data.missions || {};
++    const rows = ["M08", "M09"].map(id => missions[id]).filter(Boolean);
++    if (!rows.length) {
++      box.innerHTML = `<p class="muted">Cette session ne possède pas encore de réseau adaptatif. Créez une nouvelle partie après installation du BUILD 0.7.</p>`;
++      return;
++    }
++    box.innerHTML = `
++      <div class="intel-network-summary">
++        <div class="badges">
++          <span class="badge">${Number(data.playerCount || 0)} joueurs</span>
++          <span class="badge success">MISSIONS JOUABLES ✓</span>
++        </div>
++        ${rows.map(row => `
++          <div class="intel-network-row">
++            <strong>${esc(row.missionId)} · ${esc(row.missionName || "")}</strong>
++            <span>${Number(row.targetCount || 0)} renseignements différents</span>
++            <span>${Number(row.minHolders || 0)}–${Number(row.maxHolders || 0)} porteurs par renseignement</span>
++            <span>max. ${Number(row.maxSeekers || 0)} chercheurs sur une même valeur</span>
++          </div>
++          ${Array.isArray(row.targets) && row.targets.length ? `
++            <details class="intel-network-details">
++              <summary>Voir la répartition organisateur</summary>
++              <div class="intel-network-targets">
++                ${row.targets.map(target => `
++                  <div class="intel-network-target">
++                    <strong>${esc(target.value || "")}</strong>
++                    <span>Porteurs : ${(target.holders || []).map(h => esc(h.agentCode || "?")).join(" · ") || "—"}</span>
++                    <span>Chercheurs : ${(target.seekers || []).length}</span>
++                  </div>
++                `).join("")}
++              </div>
++            </details>
++          ` : ""}
++        `).join("")}
++        <p class="muted compact-text">Le moteur garantit qu'un joueur ne recherche jamais son propre renseignement. Porteurs et chercheurs sont répartis automatiquement selon la taille de la partie.</p>
++      </div>
++    `;
++  } catch (error) {
++    box.innerHTML = `<div class="notice error">${esc(errorText(error))}</div>`;
++  }
++}
++
+ function renderOrganizerDashboard() {
+   stopOrganizerListeners();
+   app.innerHTML = `
+@@ -1524,6 +1600,12 @@
+         </section>
+ 
+         <section class="card">
++          <div class="eyebrow">Réseau de renseignements</div>
++          <h2>Équilibrage automatique</h2>
++          <div id="intelNetworkStatus" class="intel-network-status"><p class="muted">Créez une session pour générer le réseau.</p></div>
++        </section>
++
++        <section class="card">
+           <div class="eyebrow">Préparation matérielle</div>
+           <h2>Cartes à distribuer</h2>
+           <div id="cards" class="cards-list">Aucune session.</div>
+@@ -1613,7 +1695,12 @@
+     if (!confirm(`Créer une nouvelle partie pour ${count} joueurs ?\n\nLa session actuelle restera dans l'historique.`)) return;
+     try {
+       const result = await call("createSession")({ playerCount: count });
+-      document.getElementById("orgMessage").innerHTML = `<div class="notice">Session ${esc(result.data.sessionId)} créée pour ${count} joueurs.</div>`;
++      const network = result.data.intelNetworkSummary || {};
++      const extra = Object.keys(network).length
++        ? ` Réseau adaptatif généré : ${Object.values(network).map(row => `${row.missionName || row.missionId} ${row.targetCount} cibles`).join(" · ")}.`
++        : "";
++      document.getElementById("orgMessage").innerHTML = `<div class="notice">Session ${esc(result.data.sessionId)} créée pour ${count} joueurs.${esc(extra)}</div>`;
++      await refreshOrganizerIntelNetwork();
+     } catch (error) {
+       document.getElementById("orgMessage").innerHTML = `<div class="notice error">${esc(errorText(error))}</div>`;
+     }
+@@ -1716,6 +1803,7 @@
+   currentOrgSessionUnsubs.forEach(fn => { try { fn(); } catch (_) {} });
+   currentOrgSessionUnsubs = [];
+   currentOrgSessionId = sessionId;
++  refreshOrganizerIntelNetwork();
+ 
+   const scoreMap = {};
+   currentOrgSessionUnsubs.push(
+@@ -1890,9 +1978,19 @@
+               <div id="myScore" class="secret-value">${Number(initialPlayer.score || 0)}</div>
+             </section>
+             <section class="card secret">
+-              <div class="eyebrow">Votre renseignement confidentiel</div>
+-              <div class="secret-value intel-secret">${esc(initialPlayer.secretIntelValue)}</div>
+-              <p class="muted">N'en révélez la valeur qu'au moment opportun.</p>
++              <div class="eyebrow">Vos renseignements confidentiels</div>
++              <div class="confidential-intel-list">
++                ${(Array.isArray(initialPlayer.confidentialIntel) && initialPlayer.confidentialIntel.length
++                  ? initialPlayer.confidentialIntel
++                  : [{ label: "RENSEIGNEMENT CONFIDENTIEL", value: initialPlayer.secretIntelValue }]
++                ).map(item => `
++                  <div class="confidential-intel-item">
++                    <div class="intel-label">${esc(item.label || item.category || "RENSEIGNEMENT")}</div>
++                    <div class="secret-value intel-secret">${esc(item.value || "—")}</div>
++                  </div>
++                `).join("")}
++              </div>
++              <p class="muted">Ces informations sont votre monnaie d'échange. Ne les révélez qu'au moment opportun.</p>
+             </section>
+           </div>
+ 
+--- a/public/styles.css
++++ b/public/styles.css
+@@ -745,3 +745,83 @@
+ @media (max-width: 640px) {
+   .notification-settings-grid { grid-template-columns: 1fr; }
+ }
++
++/* ========================================================================== */
++/* BUILD 0.7 · ADAPTIVE INTELLIGENCE NETWORK                                  */
++/* ========================================================================== */
++.confidential-intel-list {
++  display: grid;
++  gap: 9px;
++  margin-top: 10px;
++}
++
++.confidential-intel-item {
++  padding: 10px 12px;
++  border: 1px solid rgba(255,255,255,.12);
++  border-radius: 10px;
++  background: rgba(0,0,0,.16);
++}
++
++.intel-label {
++  margin-bottom: 3px;
++  font-size: 10px;
++  letter-spacing: .12em;
++  text-transform: uppercase;
++  opacity: .68;
++}
++
++.intel-objective {
++  margin-bottom: 10px;
++}
++
++.intel-network-summary {
++  display: grid;
++  gap: 12px;
++}
++
++.intel-network-row {
++  display: grid;
++  grid-template-columns: minmax(150px, 1.2fr) repeat(3, minmax(120px, 1fr));
++  gap: 10px;
++  align-items: center;
++  padding: 10px 0;
++  border-top: 1px solid rgba(255,255,255,.09);
++}
++
++@media (max-width: 760px) {
++  .intel-network-row {
++    grid-template-columns: 1fr;
++    gap: 4px;
++  }
++}
++
++.intel-network-details {
++  margin-top: -4px;
++  padding: 8px 10px;
++  border: 1px solid rgba(255,255,255,.08);
++  border-radius: 10px;
++}
++
++.intel-network-details summary {
++  cursor: pointer;
++  font-weight: 800;
++}
++
++.intel-network-targets {
++  display: grid;
++  gap: 6px;
++  margin-top: 8px;
++}
++
++.intel-network-target {
++  display: grid;
++  grid-template-columns: minmax(120px,.8fr) minmax(220px,2fr) minmax(90px,.6fr);
++  gap: 8px;
++  padding: 6px 0;
++  border-top: 1px solid rgba(255,255,255,.06);
++  font-size: 12px;
++}
++
++@media (max-width: 760px) {
++  .intel-network-target { grid-template-columns: 1fr; }
++}
+--- a/data/master.seed.json
++++ b/data/master.seed.json
+@@ -2325,10 +2325,38 @@
+       "params": {
+         "answer": "ORPHEUS",
+         "sequenceOrder": 10,
+-        "prerequisite": "M06"
++        "prerequisite": "M06",
++        "adaptiveIntel": true,
++        "hintMode": "LENGTH_INITIAL",
++        "targetPool": [
++          "ORPHEUS",
++          "VICTOR",
++          "KINGFISHER",
++          "CEDAR",
++          "NORTHSTAR",
++          "NIGHTJAR",
++          "MERCURY",
++          "EAGLE",
++          "BLUEBIRD",
++          "HAWK",
++          "AMBER",
++          "LIBERTY",
++          "MARBLE",
++          "GREYHOUND",
++          "BELVEDERE",
++          "RENARD",
++          "HIRONDELLE",
++          "TRICOLORE",
++          "NIGHTFALL",
++          "RAVEN",
++          "PHOENIX",
++          "SAPPHIRE",
++          "MONARCH",
++          "LANTERN"
++        ]
+       },
+       "enabled": true,
+-      "instruction": "Retrouvez le mot de passe du courrier. Un autre agent possède ce renseignement. Négociez, échangez ou bluffez pour l'obtenir.",
++      "instruction": "Retrouvez le mot de passe du courrier qui vous a été assigné. Ce renseignement est détenu par plusieurs agents présents : négociez, échangez ou bluffez pour l'obtenir.",
+       "sequenceOrder": 7
+     },
+     {
+@@ -2341,10 +2369,38 @@
+       "params": {
+         "answer": "VOLGA",
+         "sequenceOrder": 11,
+-        "prerequisite": "M08"
++        "prerequisite": "M08",
++        "adaptiveIntel": true,
++        "hintMode": "LENGTH_INITIAL",
++        "targetPool": [
++          "VOLGA",
++          "ZARYA",
++          "DNEPR",
++          "SOKOL",
++          "RUBIN",
++          "TUNDRA",
++          "SPUTNIK",
++          "MOSKVA",
++          "BERIOZKA",
++          "VOSTOK",
++          "NEVA",
++          "TAIGA",
++          "BAIKAL",
++          "URAL",
++          "KREMLIN",
++          "BALTIKA",
++          "SIBIR",
++          "ALMAZ",
++          "VIKHR",
++          "ORBITA",
++          "ZVEZDA",
++          "RAKETA",
++          "GRANIT",
++          "KOMETA"
++        ]
+       },
+       "enabled": true,
+-      "instruction": "Découvrez le nom de code de l'opération secrète du KGB. Ce renseignement circule parmi les agents. Négociez, échangez ou bluffez pour l'obtenir.",
++      "instruction": "Découvrez le nom de code de l'opération secrète qui vous a été assignée. Ce renseignement circule parmi plusieurs agents présents.",
+       "sequenceOrder": 8
+     },
+     {

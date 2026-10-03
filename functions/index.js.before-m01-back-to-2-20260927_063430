@@ -1,0 +1,4589 @@
+"use strict";
+
+const admin = require("firebase-admin");
+const crypto = require("crypto");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+
+admin.initializeApp();
+
+const db = admin.firestore();
+const FieldValue = admin.firestore.FieldValue;
+const Timestamp = admin.firestore.Timestamp;
+
+const AGENCY_ORDER = ["SIS", "CIA", "KGB", "SDECE"];
+
+const AGENCY_COLORS = {
+  SIS: "#E2C46D",
+  CIA: "#7FC6F2",
+  KGB: "#F07872",
+  SDECE: "#A8C993"
+};
+
+const DEFAULT_PROTOCOLS = {
+  SIS: {
+    approachPhrase: "Excuse me, is this seat taken?",
+    confirmationPhrase: "Only if you are expecting someone.",
+    gesture: "Toucher brièvement la montre."
+  },
+  CIA: {
+    approachPhrase: "Long flight from Washington?",
+    confirmationPhrase: "Longer than expected.",
+    gesture: "Tapoter deux fois l'index sur le verre."
+  },
+  KGB: {
+    approachPhrase: "The winter came early this year.",
+    confirmationPhrase: "Only in the West.",
+    gesture: "Ajuster la manche gauche."
+  },
+  SDECE: {
+    approachPhrase: "Paris is quiet tonight.",
+    confirmationPhrase: "Too quiet for my taste.",
+    gesture: "Poser brièvement deux doigts sur la table."
+  }
+};
+
+const MISSION = {
+  M01: {
+    id: "M01", name: "Family Reunion", scope: "PERSONAL", type: "CONTACT_SAME_AGENCY",
+    pointsAgent: 30, pointsAgency: 0, prerequisite: [], sequenceOrder: 1, requiredContacts: 3
+  },
+  M02: {
+    id: "M02", name: "Full Cell", scope: "AGENCY", type: "AUTO_AGENCY",
+    pointsAgent: 0, pointsAgency: 100, prerequisite: ["M01"]
+  },
+  M03: {
+    id: "M03", name: "Dead Drop", scope: "PERSONAL", type: "VISIT",
+    pointsAgent: 20, pointsAgency: 0, prerequisite: ["M01"], sequenceOrder: 2, locationId: "D01"
+  },
+  M13: {
+    id: "M13", name: "Course Express", scope: "PERSONAL", type: "QR_RACE",
+    pointsAgent: 40, pointsAgency: 0, prerequisite: ["M03"], sequenceOrder: 3,
+    durationMinutes: 5, requiredScans: 2, allowedLocations: [], ordered: false
+  },
+  M04: {
+    id: "M04", name: "Eyes Only", scope: "PERSONAL", type: "VISIT_ANSWER",
+    pointsAgent: 30, pointsAgency: 0, prerequisite: ["M13"], sequenceOrder: 4,
+    locationId: "D03", answer: "FALCON"
+  },
+  M07: {
+    id: "M07", name: "Foreign Contact", scope: "PERSONAL", type: "CONTACT_OTHER_AGENCY",
+    pointsAgent: 40, pointsAgency: 0, prerequisite: ["M04"], sequenceOrder: 5
+  },
+  M14: {
+    id: "M14", name: "Infiltration", scope: "PERSONAL", type: "INFILTRATION",
+    pointsAgent: 30, pointsAgency: 80, prerequisite: ["M07"], sequenceOrder: 6,
+    rewardMode: "APPROACH_PHRASE", uniqueTargetPerAgency: true
+  },
+  M05: {
+    id: "M05", name: "Safe Route", scope: "PERSONAL", type: "SEQUENCE",
+    pointsAgent: 50, pointsAgency: 0, prerequisite: ["M14"], sequenceOrder: 7,
+    route: ["D02", "D05", "D04"]
+  },
+  M15: {
+    id: "M15", name: "Triangulation", scope: "PERSONAL", type: "QR_RACE",
+    pointsAgent: 70, pointsAgency: 0, prerequisite: ["M05"], sequenceOrder: 8,
+    durationMinutes: 7, requiredScans: 3, allowedLocations: [], ordered: false
+  },
+  M06: {
+    id: "M06", name: "Numbers Station", scope: "PERSONAL", type: "VISIT_ANSWER",
+    pointsAgent: 50, pointsAgency: 0, prerequisite: ["M15"], sequenceOrder: 9,
+    locationId: "D06", answer: "BERLIN",
+    intelReward: { id: "I101", name: "Numbers Station", category: "LOCATION", value: "BERLIN", visibility: "AGENT" }
+  },
+  M08: {
+    id: "M08", name: "The Courier", scope: "PERSONAL", type: "INTEL_SUBMIT",
+    pointsAgent: 70, pointsAgency: 0, prerequisite: ["M06"], sequenceOrder: 10, answer: "ORPHEUS",
+    adaptiveIntel: true, hintMode: "LENGTH_INITIAL",
+    targetPool: [
+      "ORPHEUS", "VICTOR", "KINGFISHER", "CEDAR", "NORTHSTAR", "NIGHTJAR",
+      "MERCURY", "EAGLE", "BLUEBIRD", "HAWK", "AMBER", "LIBERTY",
+      "MARBLE", "GREYHOUND", "BELVEDERE", "RENARD", "HIRONDELLE", "TRICOLORE",
+      "NIGHTFALL", "RAVEN", "PHOENIX", "SAPPHIRE", "MONARCH", "LANTERN"
+    ]
+  },
+  M09: {
+    id: "M09", name: "Loose Lips", scope: "PERSONAL", type: "INTEL_SUBMIT",
+    pointsAgent: 80, pointsAgency: 0, prerequisite: ["M08"], sequenceOrder: 11, answer: "VOLGA",
+    adaptiveIntel: true, hintMode: "LENGTH_INITIAL",
+    targetPool: [
+      "VOLGA", "ZARYA", "DNEPR", "SOKOL", "RUBIN", "TUNDRA",
+      "SPUTNIK", "MOSKVA", "BERIOZKA", "VOSTOK", "NEVA", "TAIGA",
+      "BAIKAL", "URAL", "KREMLIN", "BALTIKA", "SIBIR", "ALMAZ",
+      "VIKHR", "ORBITA", "ZVEZDA", "RAKETA", "GRANIT", "KOMETA"
+    ]
+  },
+  M10: {
+    id: "M10", name: "Rendezvous", scope: "AGENCY", type: "GROUP_VISIT",
+    pointsAgent: 0, pointsAgency: 120, prerequisite: ["M02"], locationId: "D01",
+    requiredParticipants: 3, windowSeconds: 120
+  },
+  M11: {
+    id: "M11", name: "Flash Transmission", scope: "AGENCY", type: "TIMED_VISIT_ANSWER",
+    pointsAgent: 0, pointsAgency: 100, prerequisite: ["M10"], locationId: "D03",
+    durationMinutes: 15, answer: "22:50",
+    intelReward: { id: "I102", name: "Flash Transmission", category: "TIME", value: "22:50", visibility: "AGENCY" }
+  },
+  M12: {
+    id: "M12", name: "Operation Checkmate", scope: "AGENCY", type: "FINAL_SUBMISSION",
+    pointsAgent: 0, pointsAgency: 300, prerequisite: ["M11"],
+    answers: { target: "CARSON", location: "BERLIN", time: "22:50", code: "ORPHEUS" }
+  }
+};
+
+const PERSONAL_MISSION_IDS = ["M01", "M03", "M13", "M04", "M07", "M14", "M05", "M15", "M06", "M08", "M09"];
+const AGENCY_MISSION_IDS = ["M02", "M10", "M11", "M12"];
+
+const MISSION_DEFAULTS = JSON.parse(JSON.stringify(MISSION));
+const MISSION_PRESENTATION_DEFAULTS = {
+  M01: { icon: "⌁", instruction: "Retrouvez 3 agents de votre agence. Utilisez votre protocole de reconnaissance, puis authentifiez chaque rencontre." },
+  M02: { icon: "◎", instruction: "Tous les membres de votre agence doivent terminer Family Reunion. La validation est automatique." },
+  M03: { icon: "⌖", instruction: "Trouvez Dead Drop Alpha et scannez son QR code." },
+  M13: { icon: "⚡", instruction: "Le réseau bouge. Trouvez et scannez 2 points de terrain différents avant la fin du compte à rebours." },
+  M04: { icon: "◈", instruction: "Trouvez le Poste d'écoute, scannez son QR puis exploitez le document présent sur place." },
+  M07: { icon: "◎", instruction: "Rencontrez un agent d'une autre agence et faites authentifier la rencontre." },
+  M14: { icon: "◉", instruction: "Infiltrez une agence adverse : bluffez un agent étranger et scannez discrètement sa carte. Une identité déjà compromise par votre agence ne peut pas être exploitée deux fois." },
+  M05: { icon: "→", instruction: "Suivez les relais dans l'ordre indiqué par le terminal : Central téléphonique → Archives → Valise diplomatique." },
+  M15: { icon: "△", instruction: "Triangulez le signal : trouvez et scannez 3 points de terrain différents avant la fin du compte à rebours." },
+  M06: { icon: "◷", instruction: "Trouvez la Radio clandestine, scannez son QR et décodez la transmission." },
+  M08: { icon: "◆", instruction: "Retrouvez le mot de passe du courrier qui vous a été assigné. Ce renseignement est détenu par plusieurs agents présents : négociez, échangez ou bluffez pour l'obtenir." },
+  M09: { icon: "◆", instruction: "Découvrez le nom de code de l'opération secrète qui vous a été assignée. Ce renseignement circule parmi plusieurs agents présents." },
+  M10: { icon: "◉", instruction: "3 agents de votre agence doivent scanner Dead Drop Alpha dans une fenêtre de 2 minutes." },
+  M11: { icon: "◷", instruction: "Une transmission prioritaire vient d'être détectée. Rejoignez immédiatement le Poste d'écoute et interceptez-la avant la fin du compte à rebours." },
+  M12: { icon: "♜", instruction: "Reconstituez le dossier final de l'opération : identité de la cible, ville de l'opération, heure du rendez-vous et mot de passe du courrier." }
+};
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function missionPrerequisites(value, fallback = []) {
+  if (Array.isArray(value)) return value.map(clean).filter(Boolean);
+  const raw = clean(value);
+  if (!raw) return Array.isArray(fallback) ? [...fallback] : [];
+  return raw.split(/[;,]+/).map(clean).filter(Boolean);
+}
+
+function mergeMissionTemplate(id, data = {}) {
+  const base = clone(MISSION_DEFAULTS[id] || {});
+  if (!base.id) return null;
+  const presentation = MISSION_PRESENTATION_DEFAULTS[id] || {};
+  const params = data.params || {};
+  const merged = {
+    ...base,
+    name: clean(data.name) || base.name,
+    scope: base.scope,
+    type: clean(data.type).toUpperCase() || base.type,
+    enabled: data.enabled !== false,
+    sequenceOrder: Number.isFinite(Number(data.sequenceOrder ?? params.sequenceOrder))
+      ? Math.max(1, Number(data.sequenceOrder ?? params.sequenceOrder))
+      : Number(base.sequenceOrder || 999),
+    pointsAgent: Number.isFinite(Number(data.pointsAgent)) ? Number(data.pointsAgent) : Number(base.pointsAgent || 0),
+    pointsAgency: Number.isFinite(Number(data.pointsAgency)) ? Number(data.pointsAgency) : Number(base.pointsAgency || 0),
+    instruction: clean(data.instruction || data.playerInstruction || data.player_instruction) || presentation.instruction || clean(base.instruction),
+    icon: clean(data.icon) || presentation.icon || clean(base.icon) || "◆",
+    imageUrl: clean(
+      data.imageUrl ||
+      data.image_url ||
+      (data.legacy && (data.legacy.image_url || data.legacy.imageUrl))
+    ),
+    prerequisite: missionPrerequisites(params.prerequisite ?? data.prerequisite, base.prerequisite)
+  };
+
+  if (id === "M01") {
+    merged.requiredContacts = 3;
+  }
+  if (["M03", "M04", "M06", "M10", "M11"].includes(id)) {
+    merged.locationId = clean(params.locationId || base.locationId).toUpperCase();
+  }
+  if (["M04", "M06", "M08", "M09", "M11"].includes(id)) {
+    merged.answer = clean(params.answer || base.answer);
+  }
+  if (["M08", "M09"].includes(id)) {
+    merged.adaptiveIntel = params.adaptiveIntel !== false;
+    merged.hintMode = clean(params.hintMode || base.hintMode || "LENGTH_INITIAL").toUpperCase();
+    const pool = Array.isArray(params.targetPool)
+      ? params.targetPool
+      : clean(params.targetPool).split(/[\n,;|]+/);
+    merged.targetPool = pool.map(clean).filter(Boolean);
+    if (merged.targetPool.length < 2) merged.targetPool = [...(base.targetPool || [])];
+  }
+  if (id === "M05") {
+    const route = Array.isArray(params.route)
+      ? params.route
+      : clean(params.route).split(/[>,;|]+/);
+    merged.route = route.map(v => clean(v).toUpperCase()).filter(Boolean);
+    if (!merged.route.length) merged.route = [...(base.route || [])];
+  }
+  if (id === "M10") {
+    merged.requiredParticipants = Math.max(1, Number(params.requiredParticipants || base.requiredParticipants || 3));
+    merged.windowSeconds = Math.max(10, Number(params.windowSeconds || base.windowSeconds || 120));
+  }
+  if (id === "M11") {
+    merged.durationMinutes = Math.max(1, Number(params.durationMinutes ?? base.durationMinutes ?? 15));
+  }
+  if (["M06", "M11"].includes(id)) {
+    const fallbackReward = base.intelReward || {};
+    const r = params.intelReward || {};
+    merged.intelReward = {
+      id: clean(r.id) || fallbackReward.id || (id === "M06" ? "I101" : "I102"),
+      name: clean(r.name) || fallbackReward.name || (id === "M06" ? "Numbers Station" : "Flash Transmission"),
+      category: clean(r.category || r.type) || fallbackReward.category || (id === "M06" ? "LOCATION" : "TIME"),
+      value: clean(r.value) || fallbackReward.value || (id === "M06" ? "BERLIN" : "22:50"),
+      visibility: clean(r.visibility).toUpperCase() || fallbackReward.visibility || (id === "M06" ? "AGENT" : "AGENCY")
+    };
+  }
+  if (id === "M12") {
+    const answers = params.answers || {};
+    merged.answers = {
+      target: clean(answers.target) || base.answers.target,
+      location: clean(answers.location) || base.answers.location,
+      time: clean(answers.time) || base.answers.time,
+      code: clean(answers.code) || base.answers.code
+    };
+  }
+  if (merged.type === "QR_RACE") {
+    merged.durationMinutes = Math.max(1, Number(params.durationMinutes ?? base.durationMinutes ?? 5));
+    merged.requiredScans = Math.max(1, Number(params.requiredScans ?? base.requiredScans ?? 2));
+    const allowed = Array.isArray(params.allowedLocations)
+      ? params.allowedLocations
+      : clean(params.allowedLocations).split(/[>,;|]+/);
+    merged.allowedLocations = allowed.map(v => clean(v).toUpperCase()).filter(Boolean);
+    merged.ordered = params.ordered === true || clean(params.ordered).toUpperCase() === "TRUE";
+  }
+  if (merged.type === "INFILTRATION") {
+    merged.rewardMode = clean(params.rewardMode || base.rewardMode || "APPROACH_PHRASE").toUpperCase();
+    merged.uniqueTargetPerAgency = params.uniqueTargetPerAgency !== false;
+  }
+
+  merged.answerPrompt = clean(params.answerPrompt || data.answerPrompt);
+  merged.transmission = clean(params.transmission || data.transmission);
+  merged.decoderHint = clean(params.decoderHint || data.decoderHint);
+  return merged;
+}
+
+async function refreshMissionConfig() {
+  const snap = await db.collection("missionTemplates").get();
+  const rows = {};
+  snap.forEach(doc => { rows[doc.id] = doc.data(); });
+  Object.keys(MISSION_DEFAULTS).forEach(id => {
+    const merged = mergeMissionTemplate(id, rows[id] || {});
+    if (merged) MISSION[id] = merged;
+  });
+  return MISSION;
+}
+
+function publicMissionMeta() {
+  const out = {};
+  for (const id of Object.keys(MISSION)) {
+    const m = MISSION[id];
+    out[id] = {
+      id,
+      name: m.name,
+      scope: m.scope,
+      type: m.type,
+      enabled: m.enabled !== false,
+      points: m.scope === "AGENCY" ? Number(m.pointsAgency || 0) : Number(m.pointsAgent || 0),
+      pointsAgent: Number(m.pointsAgent || 0),
+      pointsAgency: Number(m.pointsAgency || 0),
+      sequenceOrder: Number(m.sequenceOrder || 999),
+      instruction: clean(m.instruction),
+      icon: clean(m.icon) || "◆",
+      imageUrl: clean(m.imageUrl),
+      prerequisite: Array.isArray(m.prerequisite) ? m.prerequisite : [],
+      requiredContacts: Number(m.requiredContacts || 0),
+      locationId: clean(m.locationId),
+      route: Array.isArray(m.route) ? m.route : [],
+      requiredParticipants: Number(m.requiredParticipants || 0),
+      windowSeconds: Number(m.windowSeconds || 0),
+      durationMinutes: Number(m.durationMinutes || 0),
+      requiredScans: Number(m.requiredScans || 0),
+      allowedLocations: Array.isArray(m.allowedLocations) ? m.allowedLocations : [],
+      ordered: m.ordered === true,
+      rewardMode: clean(m.rewardMode),
+      uniqueTargetPerAgency: m.uniqueTargetPerAgency !== false,
+      adaptiveIntel: m.adaptiveIntel !== false && ["M08", "M09"].includes(id),
+      hintMode: clean(m.hintMode),
+      answerPrompt: clean(m.answerPrompt),
+      transmission: clean(m.transmission),
+      decoderHint: clean(m.decoderHint)
+    };
+  }
+  return out;
+}
+
+function publicAppConfig(data = {}) {
+  return {
+    productName: clean(data.productName) || "Spy Party",
+    era: clean(data.era) || "1964",
+    maxActivePersonalMissions: Math.max(1, Number(data.maxActivePersonalMissions || 3)),
+    gameLogoUrl: clean(data.gameLogoUrl || data.game_logo_url),
+    homeBackgroundUrl: clean(data.homeBackgroundUrl || data.home_background_url),
+    defaultMissionImageUrl: clean(data.defaultMissionImageUrl || data.default_mission_image_url)
+  };
+}
+
+async function publishMissionMetaToActiveSession() {
+  const runtime = await db.collection("runtime").doc("active").get();
+  if (!runtime.exists || !runtime.data().sessionId) return;
+  await db.collection("sessions").doc(runtime.data().sessionId)
+    .collection("public").doc("missionMeta")
+    .set({ missions: publicMissionMeta(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+}
+
+async function applyMissionConfigToActiveSession() {
+  const runtime = await db.collection("runtime").doc("active").get();
+  if (!runtime.exists || !runtime.data().sessionId) return;
+
+  const sessionRef = db.collection("sessions").doc(runtime.data().sessionId);
+  const [playersSnap, sessionSnap] = await Promise.all([
+    sessionRef.collection("players").get(),
+    sessionRef.get()
+  ]);
+
+  let batch = db.batch();
+  let writes = 0;
+  for (const doc of playersSnap.docs) {
+    const player = doc.data();
+    const normalized = normalizePlayerMissions(player);
+    batch.update(doc.ref, {
+      missions: normalized.missions,
+      completedMissionIds: normalized.completedMissionIds,
+      activeMissionIds: normalized.activeMissionIds
+    });
+    writes += 1;
+  }
+
+  const distribution = sessionSnap.exists ? (sessionSnap.data().distribution || {}) : {};
+  for (const agencyId of AGENCY_ORDER) {
+    const agencyCount = Number(distribution[agencyId] || 0);
+    const m10Ref = sessionRef.collection("agencyMissions").doc(`M10-${agencyId}`);
+    const m11Ref = sessionRef.collection("agencyMissions").doc(`M11-${agencyId}`);
+    const required = Math.max(1, Math.min(Number(MISSION.M10.requiredParticipants || 3), Math.max(1, agencyCount)));
+    batch.set(m10Ref, {
+      requiredParticipants: required,
+      windowSeconds: Number(MISSION.M10.windowSeconds || 120),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    batch.set(m11Ref, {
+      durationMinutes: Number(MISSION.M11.durationMinutes ?? 15),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    writes += 2;
+  }
+
+  if (writes) await batch.commit();
+}
+
+function clean(value) {
+  return String(value == null ? "" : value).trim();
+}
+
+function normalizeToken(value) {
+  return clean(value).toUpperCase();
+}
+
+function canonicalAgentCode(agencyId, value) {
+  const raw = clean(value).toUpperCase();
+  const agency = clean(agencyId).toUpperCase();
+  if (agency === "SIS") {
+    const match = raw.match(/^0*(\d+)$/);
+    if (match) return String(Number(match[1])).padStart(3, "0");
+  }
+  if (agency === "CIA") {
+    const match = raw.match(/^C0*(\d+)$/);
+    if (match) return `C${String(Number(match[1])).padStart(2, "0")}`;
+  }
+  if (agency === "KGB") {
+    const match = raw.match(/^K0*(\d+)$/);
+    if (match) return `K${String(Number(match[1])).padStart(2, "0")}`;
+  }
+  if (agency === "SDECE") {
+    const match = raw.match(/^OSS0*(\d+)$/);
+    if (match) return `OSS${String(Number(match[1]))}`;
+  }
+  return raw;
+}
+
+function agentCodeAliases(value) {
+  const raw = clean(value).toUpperCase();
+  const aliases = new Set([raw]);
+  let match = raw.match(/^0*(\d+)$/);
+  if (match) {
+    const n = String(Number(match[1]));
+    aliases.add(n);
+    aliases.add(n.padStart(2, "0"));
+    aliases.add(n.padStart(3, "0"));
+  }
+  match = raw.match(/^([A-Z]+)0*(\d+)$/);
+  if (match) {
+    const prefix = match[1];
+    const n = String(Number(match[2]));
+    aliases.add(`${prefix}${n}`);
+    aliases.add(`${prefix}${n.padStart(2, "0")}`);
+    aliases.add(`${prefix}${n.padStart(3, "0")}`);
+  }
+  return [...aliases].filter(Boolean).slice(0, 10);
+}
+
+async function findSessionPlayerByCode(sessionRef, value) {
+  const aliases = agentCodeAliases(value);
+  const snap = await sessionRef.collection("players")
+    .where("agentCode", "in", aliases)
+    .limit(1)
+    .get();
+  return snap.empty ? null : snap.docs[0];
+}
+
+function normalizeAnswer(value) {
+  return clean(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+}
+
+function normalizeFinalTime(value) {
+  const raw = clean(value).replace(/\s+/g, "");
+  const match = raw.match(/^(\d{1,2})[:hH](\d{2})$/);
+  if (!match) return normalizeAnswer(raw);
+  return `${String(Number(match[1])).padStart(2, "0")}:${match[2]}`;
+}
+
+function requireAuth(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentification requise.");
+  }
+}
+
+function requireOrganizer(request) {
+  requireAuth(request);
+  if (request.auth.token.organizer !== true) {
+    throw new HttpsError("permission-denied", "Accès organisateur requis.");
+  }
+}
+
+function distributionFor(playerCount, minPlayers = 12, maxPlayers = 120) {
+  const count = Number(playerCount);
+  const min = Math.max(12, Number(minPlayers || 12));
+  const max = Math.max(min, Math.min(120, Number(maxPlayers || 120)));
+  if (!Number.isInteger(count) || count < min || count > max) {
+    throw new HttpsError(
+      "invalid-argument",
+      `Le nombre de joueurs doit être un entier entre ${min} et ${max}.`
+    );
+  }
+
+  const base = Math.floor(count / AGENCY_ORDER.length);
+  const remainder = count % AGENCY_ORDER.length;
+  const result = {};
+
+  AGENCY_ORDER.forEach((agencyId, index) => {
+    result[agencyId] = base + (index < remainder ? 1 : 0);
+  });
+
+  return result;
+}
+
+function sessionIdNow() {
+  const d = new Date();
+  const pad = value => String(value).padStart(2, "0");
+  return [
+    "SPY",
+    d.getUTCFullYear(),
+    pad(d.getUTCMonth() + 1),
+    pad(d.getUTCDate()),
+    "-",
+    pad(d.getUTCHours()),
+    pad(d.getUTCMinutes()),
+    pad(d.getUTCSeconds()),
+    "-",
+    crypto.randomBytes(2).toString("hex").toUpperCase()
+  ].join("");
+}
+
+function unique(values) {
+  return Array.from(new Set((values || []).filter(Boolean)));
+}
+
+function timestampMs(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  const d = new Date(value);
+  return Number.isFinite(d.getTime()) ? d.getTime() : 0;
+}
+
+function gameElapsedMs(session, nowMs = Date.now()) {
+  const started = timestampMs(session.startedAt);
+  if (!started) return 0;
+
+  let end = nowMs;
+  if (session.status === "PAUSED") {
+    end = timestampMs(session.pausedAt) || nowMs;
+  } else if (session.status === "FINISHED") {
+    end = timestampMs(session.endedAt) || nowMs;
+  }
+
+  return Math.max(0, end - started - Number(session.totalPausedMs || 0));
+}
+
+function personalTimedRemainingMs(session, state, mission) {
+  if (!session || !state || !mission || mission.type !== "QR_RACE") return 0;
+  const durationMs = Math.max(1, Number(state.durationMinutes || mission.durationMinutes || 5)) * 60 * 1000;
+  if (state.startedGameElapsedMs === undefined || state.startedGameElapsedMs === null) return durationMs;
+  const startedGameElapsedMs = Number(state.startedGameElapsedMs || 0);
+  return Math.max(0, durationMs - Math.max(0, gameElapsedMs(session) - startedGameElapsedMs));
+}
+
+async function ensurePersonalTimedMissionStarted(sessionId, playerId) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerRef = sessionRef.collection("players").doc(playerId);
+  let activated = null;
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, playerSnap] = await Promise.all([tx.get(sessionRef), tx.get(playerRef)]);
+    if (!sessionSnap.exists || !playerSnap.exists) return;
+    const session = sessionSnap.data();
+    const player = playerSnap.data();
+    const normalized = normalizePlayerMissions(player);
+    const missionId = normalized.activeMissionIds[0] || "";
+    const mission = MISSION[missionId];
+    if (!mission || mission.type !== "QR_RACE") return;
+    const state = normalized.missions[missionId] || {};
+    if (state.status !== "ACTIVE" || state.startedGameElapsedMs !== undefined && state.startedGameElapsedMs !== null) return;
+
+    const startedGameElapsedMs = gameElapsedMs(session);
+    const nextState = {
+      ...state,
+      startedAt: Timestamp.now(),
+      startedGameElapsedMs,
+      durationMinutes: Math.max(1, Number(mission.durationMinutes || 5)),
+      requiredScans: Math.max(1, Number(mission.requiredScans || 2)),
+      scannedLocations: Array.isArray(state.scannedLocations) ? state.scannedLocations : []
+    };
+    tx.update(playerRef, {
+      missions: { ...normalized.missions, [missionId]: nextState },
+      activeMissionIds: normalized.activeMissionIds,
+      completedMissionIds: normalized.completedMissionIds
+    });
+    activated = { missionId, startedGameElapsedMs };
+  });
+
+  return activated;
+}
+
+async function expirePersonalTimedMissionIfNeeded(sessionId, playerId, expectedMissionId = "") {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerRef = sessionRef.collection("players").doc(playerId);
+  let result = { expired: false };
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, playerSnap] = await Promise.all([tx.get(sessionRef), tx.get(playerRef)]);
+    if (!sessionSnap.exists || !playerSnap.exists) return;
+    const session = sessionSnap.data();
+    const player = playerSnap.data();
+    const normalized = normalizePlayerMissions(player);
+    const missionId = normalized.activeMissionIds[0] || "";
+    const mission = MISSION[missionId];
+    const state = normalized.missions[missionId] || {};
+    if (!mission || mission.type !== "QR_RACE" || state.status !== "ACTIVE") return;
+    if (expectedMissionId && missionId !== expectedMissionId) return;
+    if (state.startedGameElapsedMs === undefined || state.startedGameElapsedMs === null) return;
+    if (session.status === "PAUSED") return;
+
+    const remainingMs = personalTimedRemainingMs(session, state, mission);
+    if (remainingMs > 0) {
+      result = { expired: false, missionId, remainingMs };
+      return;
+    }
+
+    const now = Timestamp.now();
+    const next = withPersonalMissionExit(
+      { ...player, ...normalized },
+      missionId,
+      "FAILED",
+      { failedAt: now, failureReason: "COUNTDOWN_EXPIRED" }
+    );
+    tx.update(playerRef, {
+      missions: next.missions,
+      completedMissionIds: next.completedMissionIds,
+      activeMissionIds: next.activeMissionIds
+    });
+    result = { expired: true, missionId, nextMissionId: next.activeMissionIds[0] || "", remainingMs: 0 };
+  });
+
+  if (result.expired) {
+    await logEvent(sessionId, { type: "MISSION_FAILED", missionId: result.missionId, playerId, reason: "COUNTDOWN_EXPIRED" });
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  }
+  return result;
+}
+
+function missionInitialProgress(missionId) {
+  if (missionId === "M01") return `0/${Math.max(1, Number(MISSION.M01.requiredContacts || 2))}`;
+  if (missionId === "M04" || missionId === "M06") return "0/2";
+  if (missionId === "M05") return `0/${Math.max(1, (MISSION.M05.route || []).length)}`;
+  const mission = MISSION[missionId];
+  if (mission && mission.type === "QR_RACE") {
+    return `0/${Math.max(1, Number(mission.requiredScans || 2))}`;
+  }
+  return "0/1";
+}
+
+function prerequisitesSatisfied(completedMissionIds, missionId) {
+  const mission = MISSION[missionId];
+  if (!mission) return false;
+  const completed = new Set(completedMissionIds || []);
+  return (mission.prerequisite || []).every(id => completed.has(id));
+}
+
+function personalSequenceIds() {
+  return PERSONAL_MISSION_IDS
+    .filter(id => MISSION[id] && MISSION[id].enabled !== false)
+    .slice()
+    .sort((a, b) => {
+      const ao = Number(MISSION[a].sequenceOrder || 999);
+      const bo = Number(MISSION[b].sequenceOrder || 999);
+      return ao - bo || PERSONAL_MISSION_IDS.indexOf(a) - PERSONAL_MISSION_IDS.indexOf(b);
+    });
+}
+
+function terminalPersonalStatus(status) {
+  return ["COMPLETE", "ABANDONED", "FAILED"].includes(clean(status).toUpperCase());
+}
+
+function normalizePlayerMissions(player) {
+  const source = player.missions || {};
+  const completed = new Set(player.completedMissionIds || []);
+  const sequence = personalSequenceIds();
+  const missions = {};
+
+  // Preserve explicit terminal results first.
+  for (const missionId of PERSONAL_MISSION_IDS) {
+    const previous = source[missionId] || {};
+    const mission = MISSION[missionId];
+    let status = clean(previous.status).toUpperCase();
+
+    if (completed.has(missionId)) status = "COMPLETE";
+    if (mission && mission.enabled === false) status = "DISABLED";
+
+    missions[missionId] = {
+      ...previous,
+      status,
+      progressValue: previous.progressValue || missionInitialProgress(missionId)
+    };
+  }
+
+  // Exactly one personal mission is active: the first enabled mission
+  // that has not already ended. Every following mission stays queued.
+  let activeMissionId = "";
+  for (const missionId of sequence) {
+    const row = missions[missionId] || {};
+    if (terminalPersonalStatus(row.status)) continue;
+    activeMissionId = missionId;
+    break;
+  }
+
+  for (const missionId of sequence) {
+    const row = missions[missionId] || {};
+    if (terminalPersonalStatus(row.status)) continue;
+
+    missions[missionId] = {
+      ...row,
+      status: missionId === activeMissionId ? "ACTIVE" : "QUEUED"
+    };
+  }
+
+  // Disabled missions never block the sequence.
+  for (const missionId of PERSONAL_MISSION_IDS) {
+    if (MISSION[missionId] && MISSION[missionId].enabled === false) {
+      missions[missionId] = {
+        ...(missions[missionId] || {}),
+        status: "DISABLED"
+      };
+    }
+  }
+
+  const m01 = missions.M01 || {};
+  if (MISSION.M01 && MISSION.M01.enabled !== false) {
+    const contacts = Array.isArray(m01.contacts) ? m01.contacts : [];
+    const required = Math.max(1, Number(MISSION.M01.requiredContacts || 2));
+    missions.M01 = {
+      ...m01,
+      requiredContacts: required,
+      progressValue: `${Math.min(contacts.length, required)}/${required}`
+    };
+  }
+
+  const m05 = missions.M05 || {};
+  if (MISSION.M05 && MISSION.M05.enabled !== false && !terminalPersonalStatus(m05.status)) {
+    const total = Math.max(1, (MISSION.M05.route || []).length);
+    const index = Math.max(0, Number(m05.progressIndex || 0));
+    missions.M05 = {
+      ...m05,
+      progressIndex: Math.min(index, total),
+      progressValue: `${Math.min(index, total)}/${total}`
+    };
+  }
+
+  for (const missionId of PERSONAL_MISSION_IDS) {
+    const mission = MISSION[missionId];
+    if (!mission || mission.type !== "QR_RACE") continue;
+    const row = missions[missionId] || {};
+    const scans = Array.isArray(row.scannedLocations) ? row.scannedLocations : [];
+    const required = Math.max(1, Number(mission.requiredScans || 2));
+    missions[missionId] = {
+      ...row,
+      scannedLocations: scans,
+      requiredScans: required,
+      durationMinutes: Math.max(1, Number(mission.durationMinutes || 5)),
+      progressValue: `${Math.min(scans.length, required)}/${required}`
+    };
+  }
+
+  return {
+    missions,
+    completedMissionIds: Array.from(completed),
+    activeMissionIds: activeMissionId ? [activeMissionId] : []
+  };
+}
+
+function withMissionCompletion(player, missionId, patch = {}) {
+  const normalized = normalizePlayerMissions(player);
+  const completed = new Set(normalized.completedMissionIds);
+  completed.add(missionId);
+
+  const missions = {
+    ...normalized.missions,
+    [missionId]: {
+      ...(normalized.missions[missionId] || {}),
+      ...patch,
+      status: "COMPLETE",
+      completedAt: patch.completedAt || Timestamp.now()
+    }
+  };
+
+  return normalizePlayerMissions({
+    ...player,
+    missions,
+    completedMissionIds: Array.from(completed),
+    activeMissionIds: []
+  });
+}
+
+function withPersonalMissionExit(player, missionId, status, patch = {}) {
+  const normalized = normalizePlayerMissions(player);
+  const current = normalized.missions[missionId] || {};
+  const nextStatus = clean(status).toUpperCase();
+  if (!["ABANDONED", "FAILED"].includes(nextStatus)) {
+    throw new Error("Statut de sortie de mission invalide.");
+  }
+
+  const missions = {
+    ...normalized.missions,
+    [missionId]: {
+      ...current,
+      ...patch,
+      status: nextStatus,
+      pointsAwarded: 0
+    }
+  };
+
+  return normalizePlayerMissions({
+    ...player,
+    missions,
+    completedMissionIds: normalized.completedMissionIds,
+    activeMissionIds: []
+  });
+}
+
+function recognitionProtocolFor(agencyId, agency = {}) {
+  const fallback = DEFAULT_PROTOCOLS[agencyId] || {};
+  return {
+    approachPhrase: clean(agency.approachPhrase || agency.approach_phrase) || fallback.approachPhrase || "",
+    confirmationPhrase: clean(agency.confirmationPhrase || agency.confirmation_phrase) || fallback.confirmationPhrase || "",
+    gesture: clean(agency.gesture) || fallback.gesture || ""
+  };
+}
+
+async function getActiveSession(sessionId, requireRunning = false) {
+  const runtimeSnap = await db.collection("runtime").doc("active").get();
+  if (!runtimeSnap.exists || runtimeSnap.data().sessionId !== sessionId) {
+    throw new HttpsError("failed-precondition", "Cette session n'est plus active.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const sessionSnap = await sessionRef.get();
+  if (!sessionSnap.exists) {
+    throw new HttpsError("not-found", "Session introuvable.");
+  }
+
+  const session = sessionSnap.data();
+  if (requireRunning && session.status !== "RUNNING") {
+    throw new HttpsError(
+      "failed-precondition",
+      session.status === "PAUSED" ? "La partie est en pause." : "La partie n'est pas en cours."
+    );
+  }
+
+  return { sessionRef, session };
+}
+
+async function getOwnedPlayer(sessionId, playerId, uid) {
+  const ref = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    throw new HttpsError("not-found", "Agent introuvable.");
+  }
+  const player = snap.data();
+  if (player.uid !== uid) {
+    throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+  }
+  return { ref, player };
+}
+
+
+const NOTIFICATION_DEFAULTS = {
+  notifyMissionComplete: true,
+  notifyMissionAbandon: true,
+  notifyMissionFail: true,
+  notifyInfiltration: true,
+  notifyShowAgentCode: true,
+  notifyShowPoints: true,
+  notifyRevealCompromisedAgent: false
+};
+
+function normalizeNotificationSettings(data = {}) {
+  const out = {};
+  Object.entries(NOTIFICATION_DEFAULTS).forEach(([key, fallback]) => {
+    out[key] = data[key] === undefined ? fallback : data[key] !== false;
+  });
+  return out;
+}
+
+async function getNotificationSettings() {
+  try {
+    const snap = await db.collection("config").doc("app").get();
+    return normalizeNotificationSettings(snap.exists ? snap.data() : {});
+  } catch (error) {
+    console.error("Notification settings failed", error);
+    return { ...NOTIFICATION_DEFAULTS };
+  }
+}
+
+function notificationDocPayload(payload = {}) {
+  return {
+    type: clean(payload.type) || "FEED",
+    category: clean(payload.category) || "ACTIVITY",
+    priority: ["INFO", "IMPORTANT", "URGENT"].includes(clean(payload.priority).toUpperCase())
+      ? clean(payload.priority).toUpperCase()
+      : "INFO",
+    title: clean(payload.title) || "TRANSMISSION",
+    message: clean(payload.message),
+    status: clean(payload.status) || "INFO",
+    read: payload.read === true,
+    sourceEventId: clean(payload.sourceEventId),
+    sourceType: clean(payload.sourceType),
+    missionId: clean(payload.missionId),
+    agentCode: clean(payload.agentCode),
+    agencyId: clean(payload.agencyId),
+    targetAgencyId: clean(payload.targetAgencyId),
+    createdAt: payload.createdAt || Timestamp.now()
+  };
+}
+
+async function playerDocsForAudience(sessionId, audience = {}) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const mode = clean(audience.mode).toUpperCase() || "ALL";
+
+  if (mode === "PLAYER") {
+    const agentCode = canonicalAgentCode(clean(audience.agentCode));
+    if (!agentCode) return [];
+    const doc = await findSessionPlayerByCode(sessionRef, agentCode);
+    return doc ? [doc] : [];
+  }
+
+  if (mode === "AGENCY") {
+    const agencyId = clean(audience.agencyId).toUpperCase();
+    if (!agencyId) return [];
+    const snap = await sessionRef.collection("players").where("agencyId", "==", agencyId).get();
+    return snap.docs;
+  }
+
+  const snap = await sessionRef.collection("players").get();
+  return snap.docs;
+}
+
+async function fanoutNotification(sessionId, audience, payload, deterministicKey = "") {
+  const docs = await playerDocsForAudience(sessionId, audience);
+  if (!docs.length) return 0;
+
+  const base = notificationDocPayload(payload);
+  let batch = db.batch();
+  let writes = 0;
+  let total = 0;
+
+  for (const doc of docs) {
+    const ref = deterministicKey
+      ? doc.ref.collection("notifications").doc(`${deterministicKey}__${doc.id}`)
+      : doc.ref.collection("notifications").doc();
+    batch.set(ref, { ...base, playerId: doc.id }, { merge: true });
+    writes += 1;
+    total += 1;
+    if (writes >= 400) {
+      await batch.commit();
+      batch = db.batch();
+      writes = 0;
+    }
+  }
+
+  if (writes) await batch.commit();
+  return total;
+}
+
+function eventMissionName(missionId) {
+  const mission = MISSION[clean(missionId).toUpperCase()];
+  return mission && mission.name ? mission.name : clean(missionId) || "Mission";
+}
+
+async function playerIdentityForEvent(sessionId, data = {}) {
+  const playerId = clean(data.playerId);
+  if (!playerId) {
+    return {
+      playerId: "",
+      agencyId: clean(data.agencyId).toUpperCase(),
+      agentCode: clean(data.agentCode)
+    };
+  }
+  try {
+    const snap = await db.collection("sessions").doc(sessionId).collection("players").doc(playerId).get();
+    if (!snap.exists) throw new Error("player missing");
+    const player = snap.data();
+    return {
+      playerId,
+      agencyId: clean(data.agencyId || player.agencyId).toUpperCase(),
+      agentCode: clean(data.agentCode || player.agentCode)
+    };
+  } catch (_) {
+    return {
+      playerId,
+      agencyId: clean(data.agencyId).toUpperCase(),
+      agentCode: clean(data.agentCode)
+    };
+  }
+}
+
+async function logEvent(sessionId, data) {
+  try {
+    await db.collection("sessions").doc(sessionId).collection("events").add({
+      ...data,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  } catch (error) {
+    console.error("Event log failed", error);
+  }
+}
+
+async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null) {
+  const mission = MISSION[missionId];
+  if (!mission || mission.scope !== "PERSONAL") {
+    throw new HttpsError("invalid-argument", "Mission personnelle inconnue.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerRef = sessionRef.collection("players").doc(playerId);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const playerSnap = await tx.get(playerRef);
+    if (!playerSnap.exists) {
+      throw new HttpsError("not-found", "Agent introuvable.");
+    }
+
+    const player = playerSnap.data();
+    const normalized = normalizePlayerMissions(player);
+    const current = normalized.missions[missionId] || {};
+
+    if (current.status === "COMPLETE") {
+      result = { completed: false, alreadyComplete: true, player };
+      return;
+    }
+
+    if (current.status !== "ACTIVE") {
+      throw new HttpsError("failed-precondition", "Cette mission n'est pas active.");
+    }
+
+    const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
+    const scoreSnap = await tx.get(scoreRef);
+    const score = scoreSnap.exists ? scoreSnap.data() : {};
+    const now = Timestamp.now();
+
+    const completedState = withMissionCompletion(
+      {
+        ...player,
+        ...normalized
+      },
+      missionId,
+      {
+        ...patch,
+        completedAt: now
+      }
+    );
+
+    const acquiredIntel = Array.isArray(player.acquiredIntel)
+      ? [...player.acquiredIntel]
+      : [];
+
+    if (intelReward && !acquiredIntel.some(item => item && item.id === intelReward.id)) {
+      acquiredIntel.push({
+        ...intelReward,
+        sourceMission: missionId,
+        acquiredAt: now
+      });
+    }
+
+    tx.update(playerRef, {
+      missions: completedState.missions,
+      completedMissionIds: completedState.completedMissionIds,
+      activeMissionIds: completedState.activeMissionIds,
+      acquiredIntel,
+      score: Number(player.score || 0) + Number(mission.pointsAgent || 0)
+    });
+
+    tx.set(
+      scoreRef,
+      {
+        agencyId: player.agencyId,
+        score: Number(score.score || 0) + Number(mission.pointsAgent || 0),
+        personalPoints: Number(score.personalPoints || 0) + Number(mission.pointsAgent || 0),
+        agencyBonus: Number(score.agencyBonus || 0),
+        updatedAt: now
+      },
+      { merge: true }
+    );
+
+    result = {
+      completed: true,
+      points: Number(mission.pointsAgent || 0),
+      agencyId: player.agencyId,
+      agentCode: player.agentCode
+    };
+  });
+
+  if (result && result.completed) {
+    await logEvent(sessionId, {
+      type: "MISSION_COMPLETE",
+      missionId,
+      playerId,
+      agencyId: result.agencyId,
+      agentCode: result.agentCode,
+      pointsAgent: result.points
+    });
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  }
+
+  return result;
+}
+
+async function syncFullCellForAgency(sessionId, agencyId) {
+  if (MISSION.M02.enabled === false) return null;
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playersSnap = await sessionRef.collection("players").where("agencyId", "==", agencyId).get();
+  const players = playersSnap.docs.map(doc => doc.data());
+  const total = players.length;
+  const completedCount = players.filter(player => {
+    const state = normalizePlayerMissions(player).missions.M01;
+    return state && state.status === "COMPLETE";
+  }).length;
+
+  if (!total) return null;
+
+  const missionRef = sessionRef.collection("agencyMissions").doc(`M02-${agencyId}`);
+  const scoreRef = sessionRef.collection("scores").doc(agencyId);
+  const m10Ref = sessionRef.collection("agencyMissions").doc(`M10-${agencyId}`);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const [missionSnap, scoreSnap, m10Snap] = await Promise.all([
+      tx.get(missionRef),
+      tx.get(scoreRef),
+      tx.get(m10Ref)
+    ]);
+
+    const state = missionSnap.exists ? missionSnap.data() : {};
+    const score = scoreSnap.exists ? scoreSnap.data() : {};
+    const complete = completedCount >= total;
+    const wasComplete = state.status === "COMPLETE";
+    const now = Timestamp.now();
+
+    tx.set(
+      missionRef,
+      {
+        missionId: "M02",
+        agencyId,
+        status: complete ? "COMPLETE" : "ACTIVE",
+        progressValue: `${Math.min(completedCount, total)}/${total}`,
+        completedCount,
+        totalAgents: total,
+        startedAt: state.startedAt || now,
+        completedAt: complete ? (state.completedAt || now) : null,
+        pointsAwarded: complete ? Number(MISSION.M02.pointsAgency) : 0
+      },
+      { merge: true }
+    );
+
+    if (complete && !wasComplete) {
+      tx.set(
+        scoreRef,
+        {
+          agencyId,
+          score: Number(score.score || 0) + MISSION.M02.pointsAgency,
+          personalPoints: Number(score.personalPoints || 0),
+          agencyBonus: Number(score.agencyBonus || 0) + MISSION.M02.pointsAgency,
+          updatedAt: now
+        },
+        { merge: true }
+      );
+
+      const m10 = m10Snap.exists ? m10Snap.data() : {};
+      if (m10.status !== "COMPLETE") {
+        tx.set(
+          m10Ref,
+          {
+            missionId: "M10",
+            agencyId,
+            status: "ACTIVE",
+            startedAt: m10.startedAt || now,
+            progressValue: m10.progressValue || "0/3"
+          },
+          { merge: true }
+        );
+      }
+    }
+
+    result = { complete, completedCount, total };
+  });
+
+  if (result && result.complete) {
+    await logEvent(sessionId, {
+      type: "AGENCY_MISSION_SYNC",
+      missionId: "M02",
+      agencyId,
+      progressValue: `${result.completedCount}/${result.total}`
+    });
+  }
+
+  return result;
+}
+
+async function processRendezvousScan(sessionId, playerId, player, locationId) {
+  if (MISSION.M10.enabled === false) return null;
+  if (locationId !== MISSION.M10.locationId) return null;
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const missionRef = sessionRef.collection("agencyMissions").doc(`M10-${player.agencyId}`);
+  const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
+  const flashRef = sessionRef.collection("agencyMissions").doc(`M11-${player.agencyId}`);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, missionSnap, scoreSnap, flashSnap] = await Promise.all([
+      tx.get(sessionRef),
+      tx.get(missionRef),
+      tx.get(scoreRef),
+      tx.get(flashRef)
+    ]);
+
+    if (!sessionSnap.exists || !missionSnap.exists) return;
+    const session = sessionSnap.data();
+    const state = missionSnap.data();
+    if (state.status === "COMPLETE") {
+      result = {
+        active: true,
+        complete: true,
+        count: Number(state.requiredParticipants || MISSION.M10.requiredParticipants),
+        required: Number(state.requiredParticipants || MISSION.M10.requiredParticipants),
+        windowSeconds: Number(state.windowSeconds || MISSION.M10.windowSeconds),
+        participatingCodes: Object.values(state.presenceCodes || {})
+      };
+      return;
+    }
+
+    if (state.status !== "ACTIVE") return;
+
+    const nowMs = gameElapsedMs(session);
+    const windowSeconds = Number(state.windowSeconds || MISSION.M10.windowSeconds);
+    const cutoff = nowMs - windowSeconds * 1000;
+    const presenceByPlayer = { ...(state.presenceByPlayer || {}) };
+    const presenceCodes = { ...(state.presenceCodes || {}) };
+
+    Object.keys(presenceByPlayer).forEach(id => {
+      if (Number(presenceByPlayer[id] || 0) < cutoff) {
+        delete presenceByPlayer[id];
+        delete presenceCodes[id];
+      }
+    });
+
+    presenceByPlayer[playerId] = nowMs;
+    presenceCodes[playerId] = player.agentCode;
+
+    const participatingCodes = Object.values(presenceCodes).sort((a, b) =>
+      String(a).localeCompare(String(b), undefined, { numeric: true })
+    );
+
+    const required = Number(state.requiredParticipants || MISSION.M10.requiredParticipants);
+    const count = participatingCodes.length;
+    const complete = count >= required;
+    const wasComplete = state.status === "COMPLETE";
+    const now = Timestamp.now();
+
+    tx.set(
+      missionRef,
+      {
+        presenceByPlayer,
+        presenceCodes,
+        progressValue: `${Math.min(count, required)}/${required}`,
+        lastLocation: locationId,
+        attempts: Number(state.attempts || 0) + 1,
+        status: complete ? "COMPLETE" : "ACTIVE",
+        completedAt: complete ? (state.completedAt || now) : null,
+        pointsAwarded: complete ? MISSION.M10.pointsAgency : Number(state.pointsAwarded || 0)
+      },
+      { merge: true }
+    );
+
+    if (complete && !wasComplete) {
+      const score = scoreSnap.exists ? scoreSnap.data() : {};
+      tx.set(
+        scoreRef,
+        {
+          agencyId: player.agencyId,
+          score: Number(score.score || 0) + MISSION.M10.pointsAgency,
+          personalPoints: Number(score.personalPoints || 0),
+          agencyBonus: Number(score.agencyBonus || 0) + MISSION.M10.pointsAgency,
+          updatedAt: now
+        },
+        { merge: true }
+      );
+
+      // Flash Transmission starts immediately when Rendezvous is completed.
+      // We store its start on the game clock so pausing the global game also
+      // freezes this countdown.
+      if (MISSION.M11.enabled !== false) {
+        const flash = flashSnap.exists ? flashSnap.data() : {};
+        if (!["COMPLETE", "FAILED"].includes(clean(flash.status).toUpperCase())) {
+          tx.set(
+            flashRef,
+            {
+              missionId: "M11",
+              agencyId: player.agencyId,
+              status: "ACTIVE",
+              startedAt: now,
+              startedGameElapsedMs: gameElapsedMs(session, now.toMillis()),
+              durationMinutes: Number(MISSION.M11.durationMinutes || 15),
+              progressValue: "0/2",
+              scanned: false,
+              attempts: Number(flash.attempts || 0),
+              pointsAwarded: 0,
+              completedAt: null,
+              failedAt: null
+            },
+            { merge: true }
+          );
+        }
+      }
+    }
+
+    result = {
+      active: true,
+      complete,
+      count: Math.min(count, required),
+      required,
+      windowSeconds,
+      participatingCodes
+    };
+  });
+
+  if (result) {
+    await logEvent(sessionId, {
+      type: "RENDEZVOUS_SCAN",
+      missionId: "M10",
+      playerId,
+      agencyId: player.agencyId,
+      agentCode: player.agentCode,
+      locationId,
+      complete: result.complete,
+      progressValue: `${result.count}/${result.required}`
+    });
+  }
+
+  return result;
+}
+
+function flashRemainingMs(session, state) {
+  if (!session || !state || clean(state.status).toUpperCase() !== "ACTIVE") return 0;
+  const durationMs = Math.max(1, Number(state.durationMinutes || MISSION.M11.durationMinutes || 15)) * 60 * 1000;
+  const startedGameElapsedMs = Number(state.startedGameElapsedMs || 0);
+  const elapsedSinceActivation = Math.max(0, gameElapsedMs(session) - startedGameElapsedMs);
+  return Math.max(0, durationMs - elapsedSinceActivation);
+}
+
+async function ensureFlashExpiration(sessionId, agencyId) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const missionRef = sessionRef.collection("agencyMissions").doc(`M11-${agencyId}`);
+  const checkmateRef = sessionRef.collection("agencyMissions").doc(`M12-${agencyId}`);
+  let result = { expired: false, remainingMs: 0, status: "LOCKED" };
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, missionSnap, checkmateSnap] = await Promise.all([
+      tx.get(sessionRef),
+      tx.get(missionRef),
+      tx.get(checkmateRef)
+    ]);
+    if (!sessionSnap.exists || !missionSnap.exists) return;
+
+    const session = sessionSnap.data();
+    const state = missionSnap.data();
+    const status = clean(state.status).toUpperCase();
+    if (status !== "ACTIVE") {
+      result = { expired: status === "FAILED", remainingMs: 0, status };
+      return;
+    }
+
+    const remainingMs = flashRemainingMs(session, state);
+    if (remainingMs > 0 || session.status === "PAUSED") {
+      result = { expired: false, remainingMs, status: "ACTIVE" };
+      return;
+    }
+
+    const now = Timestamp.now();
+    tx.set(missionRef, {
+      status: "FAILED",
+      failedAt: now,
+      progressValue: state.scanned ? "1/2" : "0/2",
+      pointsAwarded: 0
+    }, { merge: true });
+
+    if (MISSION.M12.enabled !== false) {
+      const checkmate = checkmateSnap.exists ? checkmateSnap.data() : {};
+      if (clean(checkmate.status).toUpperCase() !== "COMPLETE") {
+        tx.set(checkmateRef, {
+          missionId: "M12",
+          agencyId,
+          status: "ACTIVE",
+          startedAt: checkmate.startedAt || now,
+          progressValue: checkmate.progressValue || "0/4"
+        }, { merge: true });
+      }
+    }
+
+    result = { expired: true, remainingMs: 0, status: "FAILED" };
+  });
+
+  if (result.expired) {
+    await logEvent(sessionId, {
+      type: "AGENCY_MISSION_FAILED",
+      missionId: "M11",
+      agencyId,
+      reason: "COUNTDOWN_EXPIRED"
+    });
+  }
+
+  return result;
+}
+
+async function processFlashScan(sessionId, playerId, player, locationId) {
+  if (locationId !== MISSION.M11.locationId) return null;
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const missionRef = sessionRef.collection("agencyMissions").doc(`M11-${player.agencyId}`);
+  const checkmateRef = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, missionSnap, checkmateSnap] = await Promise.all([
+      tx.get(sessionRef),
+      tx.get(missionRef),
+      tx.get(checkmateRef)
+    ]);
+
+    if (!sessionSnap.exists || !missionSnap.exists) return;
+    const session = sessionSnap.data();
+    const state = missionSnap.data();
+    const status = clean(state.status).toUpperCase();
+
+    if (status === "COMPLETE") {
+      result = { active: true, complete: true, available: true, remainingMs: 0 };
+      return;
+    }
+
+    if (status === "FAILED") {
+      result = { active: false, complete: false, available: false, expired: true, remainingMs: 0 };
+      return;
+    }
+
+    if (status !== "ACTIVE") {
+      result = { active: false, complete: false, available: false, locked: true, remainingMs: 0 };
+      return;
+    }
+
+    const remainingMs = flashRemainingMs(session, state);
+    if (remainingMs <= 0 && session.status !== "PAUSED") {
+      const now = Timestamp.now();
+      tx.set(missionRef, {
+        status: "FAILED",
+        failedAt: now,
+        pointsAwarded: 0
+      }, { merge: true });
+
+      if (MISSION.M12.enabled !== false) {
+        const checkmate = checkmateSnap.exists ? checkmateSnap.data() : {};
+        tx.set(checkmateRef, {
+          missionId: "M12",
+          agencyId: player.agencyId,
+          status: "ACTIVE",
+          startedAt: checkmate.startedAt || now,
+          progressValue: checkmate.progressValue || "0/4"
+        }, { merge: true });
+      }
+
+      result = { active: false, complete: false, available: false, expired: true, remainingMs: 0 };
+      return;
+    }
+
+    const now = Timestamp.now();
+    tx.set(
+      missionRef,
+      {
+        status: "ACTIVE",
+        scanned: true,
+        scannedAt: now,
+        scannedByPlayerId: playerId,
+        scannedByCode: player.agentCode,
+        lastLocation: locationId,
+        progressValue: "1/2"
+      },
+      { merge: true }
+    );
+
+    result = { active: true, complete: false, available: true, scanned: true, remainingMs };
+  });
+
+  if (result && result.active && !result.complete) {
+    await logEvent(sessionId, {
+      type: "FLASH_SCAN",
+      missionId: "M11",
+      playerId,
+      agencyId: player.agencyId,
+      agentCode: player.agentCode,
+      locationId
+    });
+  }
+
+  return result;
+}
+
+exports.expirePersonalTimedMission = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const missionId = clean(request.data && request.data.missionId).toUpperCase();
+  if (!sessionId || !playerId || !missionId) {
+    throw new HttpsError("invalid-argument", "Session, agent ou mission manquant.");
+  }
+  await getActiveSession(sessionId, false);
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const active = normalizePlayerMissions(player).activeMissionIds[0] || "";
+  if (active !== missionId) return { ok: true, expired: false, missionId, changed: false };
+  const result = await expirePersonalTimedMissionIfNeeded(sessionId, playerId, missionId);
+  return { ok: true, ...result };
+});
+
+exports.expireFlashTransmission = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  if (!sessionId || !playerId) {
+    throw new HttpsError("invalid-argument", "Session ou agent manquant.");
+  }
+
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const result = await ensureFlashExpiration(sessionId, player.agencyId);
+  return { ok: true, ...result };
+});
+
+async function awardAgencyIntelToPlayers(sessionId, agencyId, intelReward, missionId) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playersSnap = await sessionRef.collection("players").where("agencyId", "==", agencyId).get();
+  if (playersSnap.empty) return;
+
+  const batch = db.batch();
+  const acquiredAt = Timestamp.now();
+  const payload = {
+    ...intelReward,
+    sourceMission: missionId,
+    acquiredAt
+  };
+
+  playersSnap.forEach(doc => {
+    batch.update(doc.ref, {
+      acquiredIntel: FieldValue.arrayUnion(payload)
+    });
+  });
+
+  await batch.commit();
+}
+
+function operationBase(missionId, location, extra = {}) {
+  const mission = MISSION[missionId] || { id: missionId, name: missionId };
+  return {
+    missionId,
+    title: mission.name,
+    locationId: location ? location.id || location.locationId || "" : "",
+    locationName: location ? location.name || "" : "",
+    screenType: "INFO",
+    tone: "pending",
+    classification: "OPÉRATION",
+    stateLabel: "",
+    message: "",
+    instruction: "",
+    prompt: "",
+    answerEnabled: false,
+    canAcceptMissionId: "",
+    transmission: "",
+    decoderHint: "",
+    imageUrl: clean(
+      (extra && extra.imageUrl) ||
+      mission.imageUrl ||
+      (location && (location.imageUrl || location.image_url))
+    ),
+    ...extra
+  };
+}
+
+
+function missionAdminPayload(m) {
+  return {
+    id: m.id,
+    name: m.name,
+    scope: m.scope,
+    type: m.type,
+    enabled: m.enabled !== false,
+    pointsAgent: Number(m.pointsAgent || 0),
+    pointsAgency: Number(m.pointsAgency || 0),
+    sequenceOrder: Number(m.sequenceOrder || 999),
+    instruction: clean(m.instruction),
+    icon: clean(m.icon) || "◆",
+    imageUrl: clean(m.imageUrl),
+    prerequisite: Array.isArray(m.prerequisite) ? m.prerequisite : [],
+    requiredContacts: Number(m.requiredContacts || 0),
+    locationId: clean(m.locationId),
+    route: Array.isArray(m.route) ? m.route : [],
+    answer: clean(m.answer),
+    answerPrompt: clean(m.answerPrompt),
+    requiredParticipants: Number(m.requiredParticipants || 0),
+    windowSeconds: Number(m.windowSeconds || 0),
+    durationMinutes: Number(m.durationMinutes || 0),
+    requiredScans: Number(m.requiredScans || 0),
+    allowedLocations: Array.isArray(m.allowedLocations) ? m.allowedLocations : [],
+    ordered: m.ordered === true,
+    rewardMode: clean(m.rewardMode),
+    uniqueTargetPerAgency: m.uniqueTargetPerAgency !== false,
+    adaptiveIntel: m.adaptiveIntel !== false && ["M08", "M09"].includes(m.id),
+    hintMode: clean(m.hintMode),
+    targetPool: Array.isArray(m.targetPool) ? [...m.targetPool] : [],
+    transmission: clean(m.transmission),
+    decoderHint: clean(m.decoderHint),
+    intelReward: m.intelReward ? clone(m.intelReward) : null,
+    answers: m.answers ? clone(m.answers) : null
+  };
+}
+
+exports.getOrganizerSettings = onCall(async request => {
+  requireOrganizer(request);
+  await refreshMissionConfig();
+
+  const [configSnap, agenciesSnap, locationsSnap] = await Promise.all([
+    db.collection("config").doc("app").get(),
+    db.collection("agencies").get(),
+    db.collection("locations").get()
+  ]);
+
+  const config = configSnap.exists ? configSnap.data() : {};
+  const agencies = AGENCY_ORDER.map(id => {
+    const doc = agenciesSnap.docs.find(row => row.id === id);
+    const data = doc ? doc.data() : {};
+    const protocol = recognitionProtocolFor(id, data);
+    return {
+      id,
+      name: clean(data.name) || id,
+      color: clean(data.color) || AGENCY_COLORS[id],
+      logoUrl: clean(data.logoUrl || data.logo_url),
+      backgroundUrl: clean(data.backgroundUrl || data.background_url),
+      approachPhrase: protocol.approachPhrase,
+      confirmationPhrase: protocol.confirmationPhrase,
+      gesture: protocol.gesture
+    };
+  });
+
+  const locations = locationsSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+
+  return {
+    ok: true,
+    config: {
+      productName: clean(config.productName) || "Spy Party",
+      era: clean(config.era) || "1964",
+      minPlayers: Number(config.minPlayers || 12),
+      maxPlayers: Number(config.maxPlayers || 120),
+      maxActivePersonalMissions: Number(config.maxActivePersonalMissions || 3),
+      gameLogoUrl: clean(config.gameLogoUrl || config.game_logo_url),
+      homeBackgroundUrl: clean(config.homeBackgroundUrl || config.home_background_url),
+      defaultMissionImageUrl: clean(config.defaultMissionImageUrl || config.default_mission_image_url),
+      ...normalizeNotificationSettings(config)
+    },
+    agencies,
+    missions: Object.keys(MISSION).sort().map(id => missionAdminPayload(MISSION[id])),
+    locations: locations.map(row => ({
+      id: row.id,
+      name: clean(row.name) || row.id,
+      enabled: row.enabled !== false,
+      imageUrl: clean(row.imageUrl || row.image_url),
+      notes: clean(row.notes)
+    }))
+  };
+});
+
+
+exports.getIntelNetworkStatus = onCall(async request => {
+  requireOrganizer(request);
+  const runtime = await db.collection("runtime").doc("active").get();
+  if (!runtime.exists || !runtime.data().sessionId) {
+    return { ok: true, sessionId: "", playerCount: 0, missions: {} };
+  }
+  const sessionId = runtime.data().sessionId;
+  const snap = await db.collection("sessions").doc(sessionId).collection("admin").doc("intelNetwork").get();
+  if (!snap.exists) {
+    return { ok: true, sessionId, playerCount: Number(runtime.data().playerCount || 0), missions: {}, legacySession: true };
+  }
+  return { ok: true, sessionId, ...snap.data() };
+});
+
+exports.saveAppSettings = onCall(async request => {
+  requireOrganizer(request);
+  const data = request.data || {};
+  const minPlayers = Math.max(12, Math.min(120, Number(data.minPlayers || 12)));
+  const maxPlayers = Math.max(minPlayers, Math.min(120, Number(data.maxPlayers || 120)));
+  const maxActive = Math.max(1, Math.min(12, Number(data.maxActivePersonalMissions || 3)));
+
+  await db.collection("config").doc("app").set({
+    productName: clean(data.productName) || "Spy Party",
+    era: clean(data.era) || "1964",
+    minPlayers,
+    maxPlayers,
+    maxActivePersonalMissions: maxActive,
+    gameLogoUrl: clean(data.gameLogoUrl),
+    homeBackgroundUrl: clean(data.homeBackgroundUrl),
+    defaultMissionImageUrl: clean(data.defaultMissionImageUrl),
+    notifyMissionComplete: data.notifyMissionComplete !== false,
+    notifyMissionAbandon: data.notifyMissionAbandon !== false,
+    notifyMissionFail: data.notifyMissionFail !== false,
+    notifyInfiltration: data.notifyInfiltration !== false,
+    notifyShowAgentCode: data.notifyShowAgentCode !== false,
+    notifyShowPoints: data.notifyShowPoints !== false,
+    notifyRevealCompromisedAgent: data.notifyRevealCompromisedAgent === true,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  const runtime = await db.collection("runtime").doc("active").get();
+  if (runtime.exists && runtime.data().sessionId) {
+    const sessionRef = db.collection("sessions").doc(runtime.data().sessionId);
+    await Promise.all([
+      sessionRef.set({ maxActivePersonalMissions: maxActive }, { merge: true }),
+      sessionRef.collection("public").doc("appConfig").set({
+        ...publicAppConfig({
+          productName: clean(data.productName) || "Spy Party",
+          era: clean(data.era) || "1964",
+          maxActivePersonalMissions: maxActive,
+          gameLogoUrl: clean(data.gameLogoUrl),
+          homeBackgroundUrl: clean(data.homeBackgroundUrl),
+          defaultMissionImageUrl: clean(data.defaultMissionImageUrl)
+        }),
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true })
+    ]);
+  }
+
+  return { ok: true };
+});
+
+exports.saveAgencySettings = onCall(async request => {
+  requireOrganizer(request);
+  const data = request.data || {};
+  const id = clean(data.id).toUpperCase();
+  if (!AGENCY_ORDER.includes(id)) {
+    throw new HttpsError("invalid-argument", "Agence inconnue.");
+  }
+
+  const payload = {
+    name: clean(data.name) || id,
+    color: clean(data.color) || AGENCY_COLORS[id],
+    logoUrl: clean(data.logoUrl),
+    backgroundUrl: clean(data.backgroundUrl),
+    approachPhrase: clean(data.approachPhrase),
+    confirmationPhrase: clean(data.confirmationPhrase),
+    gesture: clean(data.gesture),
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  await db.collection("agencies").doc(id).set(payload, { merge: true });
+
+  if (data.applyToActiveSession === true) {
+    const runtime = await db.collection("runtime").doc("active").get();
+    if (runtime.exists && runtime.data().sessionId) {
+      const players = await db.collection("sessions").doc(runtime.data().sessionId)
+        .collection("players").where("agencyId", "==", id).get();
+      let batch = db.batch();
+      let count = 0;
+      for (const doc of players.docs) {
+        batch.update(doc.ref, {
+          agencyName: payload.name,
+          agencyColor: payload.color,
+          agencyLogoUrl: payload.logoUrl,
+          agencyBackgroundUrl: payload.backgroundUrl,
+          recognitionProtocol: recognitionProtocolFor(id, payload)
+        });
+        count += 1;
+        if (count % 400 === 0) {
+          await batch.commit();
+          batch = db.batch();
+        }
+      }
+      if (count % 400 !== 0) await batch.commit();
+    }
+  }
+
+  return { ok: true, agencyId: id };
+});
+
+exports.saveLocationSettings = onCall(async request => {
+  requireOrganizer(request);
+  const data = request.data || {};
+  const id = clean(data.id).toUpperCase();
+  if (!/^D\d{2}$/.test(id)) {
+    throw new HttpsError("invalid-argument", "Identifiant de lieu invalide.");
+  }
+  await db.collection("locations").doc(id).set({
+    name: clean(data.name) || id,
+    enabled: data.enabled !== false,
+    imageUrl: clean(data.imageUrl),
+    notes: clean(data.notes),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { ok: true, locationId: id };
+});
+
+exports.saveMissionSettings = onCall(async request => {
+  requireOrganizer(request);
+  const data = request.data || {};
+  const id = clean(data.id).toUpperCase();
+  if (!MISSION_DEFAULTS[id]) {
+    throw new HttpsError("invalid-argument", "Mission inconnue.");
+  }
+
+  const current = MISSION_DEFAULTS[id];
+  const params = {};
+  if (current.scope === "PERSONAL") {
+    params.sequenceOrder = Math.max(1, Number(data.sequenceOrder || current.sequenceOrder || 999));
+    params.prerequisite = clean(data.prerequisite)
+      ? clean(data.prerequisite).split(/[;,]+/).map(clean).filter(Boolean)
+      : [];
+  } else if (Array.isArray(current.prerequisite) && current.prerequisite.length) {
+    params.prerequisite = [...current.prerequisite];
+  }
+
+  if (id === "M01") params.requiredContacts = 3;
+  if (["M03", "M04", "M06", "M10", "M11"].includes(id)) params.locationId = clean(data.locationId || current.locationId).toUpperCase();
+  if (["M04", "M06", "M08", "M09", "M11"].includes(id)) params.answer = clean(data.answer || current.answer);
+  if (id === "M05") {
+    const route = Array.isArray(data.route) ? data.route : clean(data.route).split(/[>,;|]+/);
+    params.route = route.map(v => clean(v).toUpperCase()).filter(Boolean);
+  }
+  if (id === "M10") {
+    params.requiredParticipants = Math.max(1, Number(data.requiredParticipants || current.requiredParticipants || 3));
+    params.windowSeconds = Math.max(10, Number(data.windowSeconds || current.windowSeconds || 120));
+  }
+  if (id === "M11") params.durationMinutes = Math.max(1, Number(data.durationMinutes ?? current.durationMinutes ?? 15));
+  if (current.type === "QR_RACE") {
+    params.durationMinutes = Math.max(1, Number(data.durationMinutes ?? current.durationMinutes ?? 5));
+    params.requiredScans = Math.max(1, Number(data.requiredScans ?? current.requiredScans ?? 2));
+    const allowed = Array.isArray(data.allowedLocations)
+      ? data.allowedLocations
+      : clean(data.allowedLocations).split(/[>,;|]+/);
+    params.allowedLocations = allowed.map(v => clean(v).toUpperCase()).filter(Boolean);
+    params.ordered = data.ordered === true;
+  }
+  if (current.type === "INFILTRATION") {
+    params.rewardMode = clean(data.rewardMode || current.rewardMode || "APPROACH_PHRASE").toUpperCase();
+    params.uniqueTargetPerAgency = data.uniqueTargetPerAgency !== false;
+  }
+  if (["M08", "M09"].includes(id)) {
+    params.adaptiveIntel = data.adaptiveIntel !== false;
+    params.hintMode = clean(data.hintMode || current.hintMode || "LENGTH_INITIAL").toUpperCase();
+    const pool = Array.isArray(data.targetPool)
+      ? data.targetPool
+      : clean(data.targetPool).split(/[\n,;|]+/);
+    params.targetPool = uniqueStrings(pool);
+    if (params.targetPool.length < 2) params.targetPool = [...(current.targetPool || [])];
+  }
+  if (["M04", "M06", "M11"].includes(id)) params.answerPrompt = clean(data.answerPrompt);
+  if (["M06", "M11"].includes(id)) {
+    params.transmission = clean(data.transmission);
+    params.decoderHint = clean(data.decoderHint);
+    const reward = data.intelReward || {};
+    const fallbackReward = current.intelReward || {};
+    params.intelReward = {
+      id: clean(reward.id) || fallbackReward.id,
+      name: clean(reward.name) || fallbackReward.name,
+      type: clean(reward.category || reward.type) || fallbackReward.category,
+      value: clean(reward.value) || fallbackReward.value,
+      visibility: clean(reward.visibility).toUpperCase() || fallbackReward.visibility
+    };
+  }
+  if (id === "M12") {
+    const a = data.answers || {};
+    params.answers = {
+      target: clean(a.target) || current.answers.target,
+      location: clean(a.location) || current.answers.location,
+      time: clean(a.time) || current.answers.time,
+      code: clean(a.code) || current.answers.code
+    };
+  }
+
+  await db.collection("missionTemplates").doc(id).set({
+    name: clean(data.name) || current.name,
+    scope: current.scope,
+    type: current.type,
+    enabled: data.enabled !== false,
+    sequenceOrder: current.scope === "PERSONAL"
+      ? Math.max(1, Number(data.sequenceOrder || current.sequenceOrder || 999))
+      : Number(current.sequenceOrder || 999),
+    pointsAgent: Math.max(0, Number(data.pointsAgent ?? current.pointsAgent ?? 0)),
+    pointsAgency: Math.max(0, Number(data.pointsAgency ?? current.pointsAgency ?? 0)),
+    instruction: clean(data.instruction),
+    icon: clean(data.icon) || "◆",
+    imageUrl: clean(data.imageUrl),
+    params,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  await refreshMissionConfig();
+  await publishMissionMetaToActiveSession();
+  await applyMissionConfigToActiveSession();
+  return { ok: true, missionId: id, mission: missionAdminPayload(MISSION[id]) };
+});
+
+
+function intelNetworkProfile(playerCount) {
+  const n = Math.max(1, Number(playerCount || 1));
+  if (n <= 19) return { targetCount: 4, label: "petite cellule" };
+  if (n <= 29) return { targetCount: 6, label: "cellule moyenne" };
+  if (n <= 49) return { targetCount: 10, label: "grande cellule" };
+  if (n <= 79) return { targetCount: 14, label: "réseau étendu" };
+  return { targetCount: 20, label: "réseau massif" };
+}
+
+function uniqueStrings(values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values || []) {
+    const v = clean(value).toUpperCase();
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+function shuffled(values) {
+  const out = [...values];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(0, i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function interleaveSelectedByAgency(selected) {
+  const queues = {};
+  for (const agencyId of AGENCY_ORDER) {
+    queues[agencyId] = selected.filter(row => row.agencyId === agencyId);
+  }
+  const out = [];
+  let index = 0;
+  while (out.length < selected.length) {
+    let added = false;
+    for (const agencyId of AGENCY_ORDER) {
+      if (queues[agencyId][index]) {
+        out.push(queues[agencyId][index]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    index += 1;
+  }
+  return out;
+}
+
+function intelHint(value, mode = "LENGTH_INITIAL") {
+  const raw = clean(value).toUpperCase();
+  const letters = Array.from(raw).filter(ch => /[A-ZÀ-ÖØ-Ý]/i.test(ch)).length;
+  const first = raw.replace(/^[^A-ZÀ-ÖØ-Ý0-9]+/i, "").charAt(0) || "?";
+  const normalizedMode = clean(mode).toUpperCase();
+  if (normalizedMode === "LENGTH") return `${letters} lettre${letters > 1 ? "s" : ""}`;
+  if (normalizedMode === "INITIAL") return `commence par ${first}`;
+  if (normalizedMode === "NONE") return "Aucun indice supplémentaire";
+  return `${letters} lettre${letters > 1 ? "s" : ""} · commence par ${first}`;
+}
+
+function buildAdaptiveIntelNetwork(selected, missionId, mission, offsetSeed = 1) {
+  const ordered = interleaveSelectedByAgency(selected);
+  const profile = intelNetworkProfile(ordered.length);
+  const configuredPool = uniqueStrings(mission.targetPool || []);
+  const fallback = uniqueStrings((MISSION_DEFAULTS[missionId] && MISSION_DEFAULTS[missionId].targetPool) || []);
+  const sourcePool = configuredPool.length >= 2 ? configuredPool : fallback;
+  const maxTargets = Math.max(2, Math.min(profile.targetCount, sourcePool.length, Math.floor(ordered.length / 2)));
+  const targets = shuffled(sourcePool).slice(0, maxTargets);
+
+  if (targets.length < 2) {
+    throw new HttpsError("failed-precondition", `${mission.name}: le pool adaptatif doit contenir au moins 2 renseignements.`);
+  }
+
+  const byPlayer = {};
+  const targetRows = {};
+  targets.forEach(value => {
+    targetRows[value] = { value, holders: [], seekers: [] };
+  });
+
+  // Chaque joueur reçoit exactement un renseignement de ce réseau.
+  ordered.forEach((item, index) => {
+    const value = targets[index % targets.length];
+    const code = canonicalAgentCode(item.agencyId, item.agent.agentCode);
+    byPlayer[item.agent.id] = byPlayer[item.agent.id] || {};
+    byPlayer[item.agent.id].secret = value;
+    targetRows[value].holders.push({ playerId: item.agent.id, agentCode: code, agencyId: item.agencyId });
+  });
+
+  // Les recherches sont équilibrées et jamais dirigées vers son propre secret.
+  ordered.forEach((item, index) => {
+    const ownValue = byPlayer[item.agent.id].secret;
+    let shift = Math.max(1, Number(offsetSeed || 1)) % targets.length;
+    if (!shift) shift = 1;
+    let targetValue = targets[(index + shift) % targets.length];
+    if (targetValue === ownValue) targetValue = targets[(index + shift + 1) % targets.length];
+    const code = canonicalAgentCode(item.agencyId, item.agent.agentCode);
+    const holderCount = targetRows[targetValue].holders.length;
+    const objective = {
+      answer: targetValue,
+      hint: intelHint(targetValue, mission.hintMode),
+      holderCount,
+      targetType: missionId === "M08" ? "COURIER_PASSWORD" : "OPERATION_CODE"
+    };
+    byPlayer[item.agent.id].objective = objective;
+    targetRows[targetValue].seekers.push({ playerId: item.agent.id, agentCode: code, agencyId: item.agencyId });
+  });
+
+  const rows = Object.values(targetRows);
+  const holderCounts = rows.map(row => row.holders.length);
+  const seekerCounts = rows.map(row => row.seekers.length);
+  return {
+    missionId,
+    missionName: mission.name,
+    profile,
+    targetCount: targets.length,
+    minHolders: Math.min(...holderCounts),
+    maxHolders: Math.max(...holderCounts),
+    maxSeekers: Math.max(...seekerCounts),
+    byPlayer,
+    targets: rows
+  };
+}
+
+function safeIntelNetworkSummary(network) {
+  return {
+    missionId: network.missionId,
+    missionName: network.missionName,
+    targetCount: network.targetCount,
+    minHolders: network.minHolders,
+    maxHolders: network.maxHolders,
+    maxSeekers: network.maxSeekers,
+    profileLabel: network.profile.label
+  };
+}
+
+exports.createSession = onCall(async request => {
+  await refreshMissionConfig();
+  requireOrganizer(request);
+
+  const playerCount = Number(request.data && request.data.playerCount);
+  const configSnap = await db.collection("config").doc("app").get();
+  const appConfig = configSnap.exists ? configSnap.data() : {};
+  const distribution = distributionFor(
+    playerCount,
+    appConfig.minPlayers || 12,
+    appConfig.maxPlayers || 120
+  );
+
+  const [agentsSnap, intelSnap, agenciesSnap] = await Promise.all([
+    db.collection("agents").get(),
+    db.collection("intelPool").get(),
+    db.collection("agencies").get()
+  ]);
+
+  const agents = agentsSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .filter(row => row.enabled !== false);
+
+  const intelPool = intelSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .filter(row => row.enabled !== false);
+
+  const agencyMap = {};
+  agenciesSnap.forEach(doc => {
+    agencyMap[doc.id] = { id: doc.id, ...doc.data() };
+  });
+
+  const selected = [];
+
+  for (const agencyId of AGENCY_ORDER) {
+    const needed = distribution[agencyId];
+    const stock = agents
+      .filter(row => row.agencyId === agencyId)
+      .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999));
+    const intel = intelPool
+      .filter(row => row.preferredAgency === agencyId)
+      .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999));
+
+    if (stock.length < needed) {
+      throw new HttpsError(
+        "failed-precondition",
+        `${agencyId}: seulement ${stock.length} agents disponibles pour ${needed} demandés.`
+      );
+    }
+
+    if (intel.length < needed) {
+      throw new HttpsError(
+        "failed-precondition",
+        `${agencyId}: seulement ${intel.length} renseignements disponibles pour ${needed} agents.`
+      );
+    }
+
+    for (let i = 0; i < needed; i += 1) {
+      selected.push({ agencyId, agent: stock[i], intel: intel[i] });
+    }
+  }
+
+  const adaptiveNetworks = {};
+  if (MISSION.M08.adaptiveIntel !== false) {
+    adaptiveNetworks.M08 = buildAdaptiveIntelNetwork(selected, "M08", MISSION.M08, 1);
+  }
+  if (MISSION.M09.adaptiveIntel !== false) {
+    adaptiveNetworks.M09 = buildAdaptiveIntelNetwork(selected, "M09", MISSION.M09, 2);
+  }
+
+  const sessionId = sessionIdNow();
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const batch = db.batch();
+  const now = FieldValue.serverTimestamp();
+
+  batch.set(sessionRef, {
+    sessionId,
+    status: "READY",
+    playerCount,
+    distribution,
+    missionFlowMode: "SEQUENTIAL",
+    createdAt: now,
+    startedAt: null,
+    pausedAt: null,
+    totalPausedMs: 0,
+    endedAt: null,
+    schemaVersion: "0.7-adaptive-intel",
+    intelNetworkSummary: Object.fromEntries(
+      Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])
+    )
+  });
+
+  for (const agencyId of AGENCY_ORDER) {
+    batch.set(sessionRef.collection("scores").doc(agencyId), {
+      agencyId,
+      score: 0,
+      personalPoints: 0,
+      agencyBonus: 0,
+      updatedAt: now
+    });
+
+    const agencyCount = distribution[agencyId];
+    const rendezvousRequired = Math.max(1, Math.min(MISSION.M10.requiredParticipants, agencyCount));
+
+    batch.set(sessionRef.collection("agencyMissions").doc(`M02-${agencyId}`), {
+      missionId: "M02",
+      agencyId,
+      status: "ACTIVE",
+      progressValue: `0/${agencyCount}`,
+      completedCount: 0,
+      totalAgents: agencyCount,
+      pointsAwarded: 0,
+      startedAt: now,
+      completedAt: null
+    });
+
+    batch.set(sessionRef.collection("agencyMissions").doc(`M10-${agencyId}`), {
+      missionId: "M10",
+      agencyId,
+      status: "LOCKED",
+      progressValue: `0/${rendezvousRequired}`,
+      requiredParticipants: rendezvousRequired,
+      windowSeconds: MISSION.M10.windowSeconds,
+      presenceByPlayer: {},
+      presenceCodes: {},
+      pointsAwarded: 0,
+      startedAt: null,
+      completedAt: null
+    });
+
+    batch.set(sessionRef.collection("agencyMissions").doc(`M11-${agencyId}`), {
+      missionId: "M11",
+      agencyId,
+      status: "LOCKED",
+      progressValue: "0/2",
+      durationMinutes: Number(MISSION.M11.durationMinutes || 15),
+      startedGameElapsedMs: null,
+      scanned: false,
+      attempts: 0,
+      pointsAwarded: 0,
+      startedAt: null,
+      completedAt: null
+    });
+
+    batch.set(sessionRef.collection("agencyMissions").doc(`M12-${agencyId}`), {
+      missionId: "M12",
+      agencyId,
+      status: "LOCKED",
+      progressValue: "0/4",
+      attempts: 0,
+      pointsAwarded: 0,
+      startedAt: null,
+      completedAt: null
+    });
+  }
+
+  for (const item of selected) {
+    const agent = item.agent;
+    const intel = item.intel;
+    const agency = agencyMap[item.agencyId] || {};
+
+    const basePlayer = {
+      completedMissionIds: [],
+      activeMissionIds: ["M01"],
+      missions: {
+        M01: {
+          status: "ACTIVE",
+          progressValue: `0/${Math.max(1, Number(MISSION.M01.requiredContacts || 2))}`,
+          requiredContacts: Math.max(1, Number(MISSION.M01.requiredContacts || 2)),
+          contacts: [],
+          startedAt: null,
+          completedAt: null
+        }
+      }
+    };
+
+    const normalized = normalizePlayerMissions(basePlayer);
+
+    batch.set(sessionRef.collection("players").doc(agent.id), {
+      agentKey: agent.id,
+      agencyId: item.agencyId,
+      agencyName: agency.name || item.agencyId,
+      agencyColor: AGENCY_COLORS[item.agencyId] || agency.color || "#D6B15E",
+      agencyLogoUrl: clean(agency.logoUrl || agency.logo_url),
+      agencyBackgroundUrl: clean(agency.backgroundUrl || agency.background_url),
+      recognitionProtocol: recognitionProtocolFor(item.agencyId, agency),
+      agentCode: canonicalAgentCode(item.agencyId, agent.agentCode),
+      qrToken: agent.qrToken,
+      uid: null,
+      claimedAt: null,
+      secretIntelId: intel.id,
+      secretIntelValue: intel.intelValue,
+      secretIntelCategory: intel.category || "INTEL",
+      confidentialIntel: [
+        {
+          id: `LEGACY-${intel.id}`,
+          label: "RENSEIGNEMENT CONFIDENTIEL",
+          category: intel.category || "INTEL",
+          value: intel.intelValue,
+          source: "LEGACY"
+        },
+        ...(adaptiveNetworks.M08 ? [{
+          id: `M08-${adaptiveNetworks.M08.byPlayer[agent.id].secret}`,
+          label: "MOT DE PASSE INTERCEPTÉ",
+          category: "COURIER_PASSWORD",
+          value: adaptiveNetworks.M08.byPlayer[agent.id].secret,
+          source: "M08_NETWORK"
+        }] : []),
+        ...(adaptiveNetworks.M09 ? [{
+          id: `M09-${adaptiveNetworks.M09.byPlayer[agent.id].secret}`,
+          label: "NOM D'OPÉRATION INTERCEPTÉ",
+          category: "OPERATION_CODE",
+          value: adaptiveNetworks.M09.byPlayer[agent.id].secret,
+          source: "M09_NETWORK"
+        }] : [])
+      ],
+      intelObjectives: {
+        ...(adaptiveNetworks.M08 ? { M08: {
+          hint: adaptiveNetworks.M08.byPlayer[agent.id].objective.hint,
+          holderCount: adaptiveNetworks.M08.byPlayer[agent.id].objective.holderCount,
+          targetType: adaptiveNetworks.M08.byPlayer[agent.id].objective.targetType
+        } } : {}),
+        ...(adaptiveNetworks.M09 ? { M09: {
+          hint: adaptiveNetworks.M09.byPlayer[agent.id].objective.hint,
+          holderCount: adaptiveNetworks.M09.byPlayer[agent.id].objective.holderCount,
+          targetType: adaptiveNetworks.M09.byPlayer[agent.id].objective.targetType
+        } } : {})
+      },
+      score: 0,
+      state: "READY",
+      completedMissionIds: normalized.completedMissionIds,
+      activeMissionIds: normalized.activeMissionIds,
+      missions: normalized.missions,
+      acquiredIntel: [],
+      createdAt: now
+    });
+
+    batch.set(sessionRef.collection("privateIntelObjectives").doc(agent.id), {
+      playerId: agent.id,
+      M08: adaptiveNetworks.M08 ? adaptiveNetworks.M08.byPlayer[agent.id].objective : null,
+      M09: adaptiveNetworks.M09 ? adaptiveNetworks.M09.byPlayer[agent.id].objective : null,
+      createdAt: now
+    });
+  }
+
+  batch.set(sessionRef.collection("public").doc("appConfig"), {
+    ...publicAppConfig(appConfig),
+    updatedAt: now
+  });
+
+  batch.set(sessionRef.collection("public").doc("missionMeta"), {
+    missions: publicMissionMeta(),
+    updatedAt: now
+  });
+
+  batch.set(sessionRef.collection("admin").doc("intelNetwork"), {
+    playerCount,
+    createdAt: now,
+    missions: Object.fromEntries(Object.entries(adaptiveNetworks).map(([id, network]) => [id, {
+      ...safeIntelNetworkSummary(network),
+      targets: network.targets
+    }]))
+  });
+
+  batch.set(sessionRef.collection("public").doc("intelNetwork"), {
+    playerCount,
+    missions: Object.fromEntries(Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])),
+    updatedAt: now
+  });
+
+  batch.set(db.collection("runtime").doc("active"), {
+    sessionId,
+    status: "READY",
+    playerCount,
+    distribution,
+    updatedAt: now
+  });
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    sessionId,
+    playerCount,
+    distribution,
+    intelNetworkSummary: Object.fromEntries(
+      Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])
+    ),
+    cards: AGENCY_ORDER.map(agencyId => ({
+      agencyId,
+      agents: selected
+        .filter(item => item.agencyId === agencyId)
+        .map(item => canonicalAgentCode(item.agencyId, item.agent.agentCode))
+    }))
+  };
+});
+
+exports.startSession = onCall(async request => {
+  requireOrganizer(request);
+
+  const runtimeRef = db.collection("runtime").doc("active");
+  let sessionId = "";
+
+  await db.runTransaction(async tx => {
+    const runtimeSnap = await tx.get(runtimeRef);
+    if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+      throw new HttpsError("failed-precondition", "Aucune partie préparée.");
+    }
+
+    sessionId = runtimeSnap.data().sessionId;
+    const sessionRef = db.collection("sessions").doc(sessionId);
+    const sessionSnap = await tx.get(sessionRef);
+    if (!sessionSnap.exists) {
+      throw new HttpsError("not-found", "La session active n'existe plus.");
+    }
+
+    const session = sessionSnap.data();
+    if (session.status === "RUNNING") return;
+    if (session.status === "PAUSED") {
+      throw new HttpsError("failed-precondition", "La partie est en pause. Utilisez Reprendre.");
+    }
+    if (session.status === "FINISHED") {
+      throw new HttpsError("failed-precondition", "Cette partie est déjà terminée.");
+    }
+
+    const now = Timestamp.now();
+    tx.update(sessionRef, {
+      status: "RUNNING",
+      startedAt: session.startedAt || now,
+      pausedAt: null,
+      totalPausedMs: Number(session.totalPausedMs || 0)
+    });
+    tx.set(runtimeRef, { status: "RUNNING", updatedAt: now }, { merge: true });
+  });
+
+  return { ok: true, sessionId, status: "RUNNING" };
+});
+
+exports.pauseSession = onCall(async request => {
+  requireOrganizer(request);
+  const runtimeRef = db.collection("runtime").doc("active");
+  let sessionId = "";
+
+  await db.runTransaction(async tx => {
+    const runtimeSnap = await tx.get(runtimeRef);
+    if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+      throw new HttpsError("failed-precondition", "Aucune partie active.");
+    }
+    sessionId = runtimeSnap.data().sessionId;
+    const sessionRef = db.collection("sessions").doc(sessionId);
+    const sessionSnap = await tx.get(sessionRef);
+    if (!sessionSnap.exists || sessionSnap.data().status !== "RUNNING") {
+      throw new HttpsError("failed-precondition", "Seule une partie en cours peut être mise en pause.");
+    }
+    const now = Timestamp.now();
+    tx.update(sessionRef, { status: "PAUSED", pausedAt: now });
+    tx.set(runtimeRef, { status: "PAUSED", updatedAt: now }, { merge: true });
+  });
+
+  return { ok: true, sessionId, status: "PAUSED" };
+});
+
+exports.resumeSession = onCall(async request => {
+  requireOrganizer(request);
+  const runtimeRef = db.collection("runtime").doc("active");
+  let sessionId = "";
+
+  await db.runTransaction(async tx => {
+    const runtimeSnap = await tx.get(runtimeRef);
+    if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+      throw new HttpsError("failed-precondition", "Aucune partie active.");
+    }
+    sessionId = runtimeSnap.data().sessionId;
+    const sessionRef = db.collection("sessions").doc(sessionId);
+    const sessionSnap = await tx.get(sessionRef);
+    if (!sessionSnap.exists || sessionSnap.data().status !== "PAUSED") {
+      throw new HttpsError("failed-precondition", "La partie n'est pas en pause.");
+    }
+
+    const session = sessionSnap.data();
+    const now = Timestamp.now();
+    const extraPauseMs = session.pausedAt
+      ? Math.max(0, now.toMillis() - timestampMs(session.pausedAt))
+      : 0;
+
+    tx.update(sessionRef, {
+      status: "RUNNING",
+      pausedAt: null,
+      totalPausedMs: Number(session.totalPausedMs || 0) + extraPauseMs
+    });
+    tx.set(runtimeRef, { status: "RUNNING", updatedAt: now }, { merge: true });
+  });
+
+  return { ok: true, sessionId, status: "RUNNING" };
+});
+
+exports.stopSession = onCall(async request => {
+  requireOrganizer(request);
+  const runtimeRef = db.collection("runtime").doc("active");
+  let sessionId = "";
+
+  await db.runTransaction(async tx => {
+    const runtimeSnap = await tx.get(runtimeRef);
+    if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+      throw new HttpsError("failed-precondition", "Aucune partie active.");
+    }
+
+    sessionId = runtimeSnap.data().sessionId;
+    const sessionRef = db.collection("sessions").doc(sessionId);
+    const sessionSnap = await tx.get(sessionRef);
+    if (!sessionSnap.exists) {
+      throw new HttpsError("not-found", "Session introuvable.");
+    }
+
+    const session = sessionSnap.data();
+    if (session.status === "FINISHED") return;
+
+    const now = Timestamp.now();
+    let totalPausedMs = Number(session.totalPausedMs || 0);
+    if (session.status === "PAUSED" && session.pausedAt) {
+      totalPausedMs += Math.max(0, now.toMillis() - timestampMs(session.pausedAt));
+    }
+
+    tx.update(sessionRef, {
+      status: "FINISHED",
+      pausedAt: null,
+      totalPausedMs,
+      endedAt: now
+    });
+    tx.set(runtimeRef, { status: "FINISHED", updatedAt: now }, { merge: true });
+  });
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const scoresSnap = await sessionRef.collection("scores").get();
+  const finalScores = {};
+  scoresSnap.forEach(doc => {
+    finalScores[doc.id] = Number(doc.data().score || 0);
+  });
+  await sessionRef.set({ finalScores }, { merge: true });
+
+  return { ok: true, sessionId, status: "FINISHED", finalScores };
+});
+
+exports.claimAgent = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const token = normalizeToken(request.data && request.data.token);
+  if (!token) {
+    throw new HttpsError("invalid-argument", "Token agent manquant.");
+  }
+
+  const runtimeSnap = await db.collection("runtime").doc("active").get();
+  if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+    throw new HttpsError("failed-precondition", "Aucune partie active.");
+  }
+  const sessionId = runtimeSnap.data().sessionId;
+
+  const agentQuery = await db.collection("agents").where("qrToken", "==", token).limit(1).get();
+  if (agentQuery.empty) {
+    throw new HttpsError("not-found", "Carte agent inconnue.");
+  }
+
+  const agentDoc = agentQuery.docs[0];
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(agentDoc.id);
+  let player;
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(playerRef);
+    if (!snap.exists) {
+      throw new HttpsError("failed-precondition", "Cette carte n'est pas utilisée dans la partie actuelle.");
+    }
+
+    const data = snap.data();
+    if (data.uid && data.uid !== request.auth.uid) {
+      throw new HttpsError("already-exists", "Cette carte a déjà été activée sur un autre terminal.");
+    }
+
+    const normalized = normalizePlayerMissions(data);
+    const patch = {
+      uid: request.auth.uid,
+      claimedAt: data.claimedAt || Timestamp.now(),
+      missions: normalized.missions,
+      completedMissionIds: normalized.completedMissionIds,
+      activeMissionIds: normalized.activeMissionIds
+    };
+
+    tx.update(playerRef, patch);
+    player = { ...data, ...patch };
+  });
+
+  await ensurePersonalTimedMissionStarted(sessionId, agentDoc.id);
+  const freshPlayerSnap = await playerRef.get();
+  if (freshPlayerSnap.exists) player = freshPlayerSnap.data();
+
+  const appConfigSnap = await db.collection("config").doc("app").get();
+  const appConfig = publicAppConfig(appConfigSnap.exists ? appConfigSnap.data() : {});
+
+  return {
+    ok: true,
+    sessionId,
+    playerId: agentDoc.id,
+    player,
+    missionMeta: publicMissionMeta(),
+    appConfig
+  };
+});
+
+exports.releaseMyAgent = onCall(async request => {
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  if (!sessionId || !playerId) {
+    throw new HttpsError("invalid-argument", "Session ou agent manquant.");
+  }
+
+  const ref = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Agent introuvable.");
+    if (snap.data().uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne possède pas cette carte.");
+    }
+    tx.update(ref, { uid: null, claimedAt: null });
+  });
+  return { ok: true };
+});
+
+exports.acceptMission = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+
+  // BUILD 0.8 — filtre le parcours personnel sans toucher aux missions collectives.
+  const missionId08 = normalizeMission08_(request.data && request.data.missionId);
+  const token08 = normalizeToken(request.data && request.data.token);
+  await assertMissionRoute08_(request, token08, missionId08);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  if (!sessionId || !playerId) {
+    throw new HttpsError("invalid-argument", "Session ou agent manquant.");
+  }
+  await getActiveSession(sessionId, true);
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const normalized = normalizePlayerMissions(player);
+  return {
+    ok: true,
+    automatic: true,
+    activeMissionId: normalized.activeMissionIds[0] || "",
+    message: "Les missions sont maintenant attribuées automatiquement par le terminal."
+  };
+});
+
+exports.abandonMission = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const missionId = clean(request.data && request.data.missionId).toUpperCase();
+
+  if (!sessionId || !playerId || !missionId) {
+    throw new HttpsError("invalid-argument", "Mission incomplète.");
+  }
+  if (missionId === "M01") {
+    throw new HttpsError("failed-precondition", "Family Reunion est la mission d'entrée obligatoire et ne peut pas être abandonnée.");
+  }
+  if (!PERSONAL_MISSION_IDS.includes(missionId)) {
+    throw new HttpsError("invalid-argument", "Seules les missions personnelles peuvent être abandonnées.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  let nextMissionId = "";
+  let agencyId = "";
+  let agentCode = "";
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(playerRef);
+    if (!snap.exists) throw new HttpsError("not-found", "Agent introuvable.");
+    const player = snap.data();
+    if (player.uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+    }
+
+    const normalized = normalizePlayerMissions(player);
+    const state = normalized.missions[missionId];
+    if (!state || state.status !== "ACTIVE") {
+      throw new HttpsError("failed-precondition", "Cette mission n'est pas votre mission personnelle en cours.");
+    }
+
+    const now = Timestamp.now();
+    const next = withPersonalMissionExit(
+      { ...player, ...normalized },
+      missionId,
+      "ABANDONED",
+      { abandonedAt: now }
+    );
+
+    nextMissionId = next.activeMissionIds[0] || "";
+    agencyId = player.agencyId;
+    agentCode = player.agentCode;
+    tx.update(playerRef, {
+      missions: next.missions,
+      completedMissionIds: next.completedMissionIds,
+      activeMissionIds: next.activeMissionIds
+    });
+  });
+
+  await logEvent(sessionId, {
+    type: "MISSION_ABANDONED",
+    missionId,
+    playerId,
+    agencyId,
+    agentCode,
+    nextMissionId
+  });
+
+  await ensurePersonalTimedMissionStarted(sessionId, playerId);
+
+  return {
+    ok: true,
+    status: "ABANDONED",
+    missionId,
+    nextMissionId,
+    message: nextMissionId
+      ? "Mission abandonnée. Un nouvel ordre vient d'être transmis."
+      : "Mission abandonnée. Votre dossier personnel est maintenant clos."
+  };
+});
+
+exports.submitFamilyContact = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
+  if (!sessionId || !playerId || !targetCode) {
+    throw new HttpsError("invalid-argument", "Contact incomplet.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
+  if (!targetDoc) {
+    throw new HttpsError("not-found", "Ce code d'agent n'existe pas dans cette partie.");
+  }
+
+  const sourceRef = sessionRef.collection("players").doc(playerId);
+  const targetRef = targetDoc.ref;
+  const targetPlayerId = targetDoc.id;
+  if (targetPlayerId === playerId) {
+    throw new HttpsError("invalid-argument", "Vous ne pouvez pas vous authentifier vous-même.");
+  }
+
+  const pairIds = [playerId, targetPlayerId].sort();
+  const contactRef = sessionRef.collection("contacts").doc(`M01__${pairIds.join("__")}`);
+  let result = null;
+  let agencyId = "";
+
+  await db.runTransaction(async tx => {
+    const [sourceSnap, targetSnap, contactSnap] = await Promise.all([
+      tx.get(sourceRef),
+      tx.get(targetRef),
+      tx.get(contactRef)
+    ]);
+
+    if (!sourceSnap.exists || !targetSnap.exists) {
+      throw new HttpsError("not-found", "Agent introuvable.");
+    }
+
+    const source = sourceSnap.data();
+    const target = targetSnap.data();
+    if (source.uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+    }
+    if (source.agencyId !== target.agencyId) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Cet agent n'appartient pas à votre agence. Family Reunion exige un collègue de votre propre service."
+      );
+    }
+
+    agencyId = source.agencyId;
+
+    if (!contactSnap.exists) {
+      const now = Timestamp.now();
+      tx.set(contactRef, {
+        sourceMission: "M01",
+        status: "PENDING",
+        participantIds: pairIds,
+        requestedByPlayerId: playerId,
+        targetPlayerId,
+        agencyId: source.agencyId,
+        fromUid: source.uid || null,
+        toUid: target.uid || null,
+        playerCodes: {
+          [playerId]: source.agentCode,
+          [targetPlayerId]: target.agentCode
+        },
+        createdAt: now,
+        confirmedAt: null
+      });
+
+      tx.set(targetRef.collection("notifications").doc(contactRef.id), {
+        type: "M01_REQUEST",
+        status: "PENDING",
+        contactId: contactRef.id,
+        fromPlayerId: playerId,
+        fromCode: source.agentCode,
+        message: `Agent ${source.agentCode} attend votre authentification réciproque.`,
+        createdAt: now
+      });
+
+      result = {
+        status: "PENDING",
+        message: `Demande enregistrée. L'Agent ${target.agentCode} doit maintenant entrer votre code ${source.agentCode} sur son terminal.`
+      };
+      return;
+    }
+
+    const contact = contactSnap.data();
+    if (contact.status === "CONFIRMED") {
+      result = { status: "CONFIRMED", message: "Ce contact est déjà authentifié." };
+      return;
+    }
+
+    if (contact.requestedByPlayerId === playerId) {
+      result = {
+        status: "PENDING",
+        message: `Votre demande est déjà enregistrée. L'Agent ${target.agentCode} doit entrer votre code ${source.agentCode} pour confirmer.`
+      };
+      return;
+    }
+
+    const scoreRef = sessionRef.collection("scores").doc(source.agencyId);
+    const scoreSnap = await tx.get(scoreRef);
+    const score = scoreSnap.exists ? scoreSnap.data() : {};
+    const now = Timestamp.now();
+
+    const sourceNorm = normalizePlayerMissions(source);
+    const targetNorm = normalizePlayerMissions(target);
+
+    function updateFamily(player, normalized, otherCode) {
+      const old = normalized.missions.M01 || {};
+      const contacts = unique([...(old.contacts || []), otherCode]);
+      const wasComplete = old.status === "COMPLETE";
+      const completesNow = !wasComplete && contacts.length >= MISSION.M01.requiredContacts;
+      const missionState = {
+        ...old,
+        contacts,
+        requiredContacts: MISSION.M01.requiredContacts,
+        progressValue: `${Math.min(contacts.length, MISSION.M01.requiredContacts)}/${MISSION.M01.requiredContacts}`,
+        status: wasComplete || completesNow ? "COMPLETE" : "ACTIVE",
+        completedAt: wasComplete ? old.completedAt || null : completesNow ? now : null
+      };
+
+      let next = {
+        ...player,
+        ...normalized,
+        missions: { ...normalized.missions, M01: missionState }
+      };
+
+      if (completesNow) {
+        next = {
+          ...next,
+          ...withMissionCompletion(next, "M01", missionState)
+        };
+      }
+
+      return { next, completesNow };
+    }
+
+    const sourceUpdate = updateFamily(source, sourceNorm, target.agentCode);
+    const targetUpdate = updateFamily(target, targetNorm, source.agentCode);
+    const sourceAward = sourceUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
+    const targetAward = targetUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
+    const totalAward = sourceAward + targetAward;
+
+    tx.update(sourceRef, {
+      missions: sourceUpdate.next.missions,
+      completedMissionIds: sourceUpdate.next.completedMissionIds,
+      activeMissionIds: sourceUpdate.next.activeMissionIds,
+      score: Number(source.score || 0) + sourceAward
+    });
+
+    tx.update(targetRef, {
+      missions: targetUpdate.next.missions,
+      completedMissionIds: targetUpdate.next.completedMissionIds,
+      activeMissionIds: targetUpdate.next.activeMissionIds,
+      score: Number(target.score || 0) + targetAward
+    });
+
+    tx.update(contactRef, {
+      status: "CONFIRMED",
+      confirmedAt: now,
+      fromUid: contact.fromUid || target.uid || null,
+      toUid: source.uid || contact.toUid || null
+    });
+
+    tx.set(sourceRef.collection("notifications").doc(contactRef.id), {
+      status: "CONFIRMED",
+      confirmedAt: now
+    }, { merge: true });
+
+    if (totalAward > 0) {
+      tx.set(
+        scoreRef,
+        {
+          agencyId: source.agencyId,
+          score: Number(score.score || 0) + totalAward,
+          personalPoints: Number(score.personalPoints || 0) + totalAward,
+          agencyBonus: Number(score.agencyBonus || 0),
+          updatedAt: now
+        },
+        { merge: true }
+      );
+    }
+
+    result = {
+      status: "CONFIRMED",
+      message: `Contact confirmé avec l'Agent ${target.agentCode}.`,
+      sourceCompleted: sourceUpdate.completesNow,
+      targetCompleted: targetUpdate.completesNow,
+      sourceAgentCode: source.agentCode,
+      targetAgentCode: target.agentCode
+    };
+  });
+
+  await logEvent(sessionId, {
+    type: result.status === "CONFIRMED" ? "CONTACT_CONFIRMED" : "CONTACT_REQUEST",
+    missionId: "M01",
+    playerId,
+    targetPlayerId,
+    agencyId
+  });
+
+  if (result.status === "CONFIRMED") {
+    if (result.sourceCompleted) {
+      await logEvent(sessionId, {
+        type: "MISSION_COMPLETE", missionId: "M01", playerId, agencyId,
+        agentCode: result.sourceAgentCode, pointsAgent: Number(MISSION.M01.pointsAgent || 0)
+      });
+    }
+    if (result.targetCompleted) {
+      await logEvent(sessionId, {
+        type: "MISSION_COMPLETE", missionId: "M01", playerId: targetPlayerId, agencyId,
+        agentCode: result.targetAgentCode, pointsAgent: Number(MISSION.M01.pointsAgent || 0)
+      });
+    }
+    await syncFullCellForAgency(sessionId, agencyId);
+    if (result.sourceCompleted) await ensurePersonalTimedMissionStarted(sessionId, playerId);
+    if (result.targetCompleted) await ensurePersonalTimedMissionStarted(sessionId, targetPlayerId);
+  }
+
+  return { ok: true, ...result };
+});
+
+exports.requestForeignContact = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
+  if (!sessionId || !playerId || !targetCode) {
+    throw new HttpsError("invalid-argument", "Contact incomplet.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
+  if (!targetDoc) {
+    throw new HttpsError("not-found", "Ce matricule ne correspond à aucun agent actif.");
+  }
+
+  const sourceRef = sessionRef.collection("players").doc(playerId);
+  const targetRef = targetDoc.ref;
+  const targetPlayerId = targetDoc.id;
+  if (targetPlayerId === playerId) {
+    throw new HttpsError("invalid-argument", "Vous ne pouvez pas vous authentifier vous-même.");
+  }
+
+  const pairIds = [playerId, targetPlayerId].sort();
+  const contactRef = sessionRef.collection("contacts").doc(`M07__${pairIds.join("__")}`);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const [sourceSnap, targetSnap, contactSnap] = await Promise.all([
+      tx.get(sourceRef),
+      tx.get(targetRef),
+      tx.get(contactRef)
+    ]);
+
+    if (!sourceSnap.exists || !targetSnap.exists) {
+      throw new HttpsError("not-found", "Agent introuvable.");
+    }
+
+    const source = sourceSnap.data();
+    const target = targetSnap.data();
+    if (source.uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+    }
+
+    const sourceState = normalizePlayerMissions(source).missions.M07;
+    if (!sourceState || sourceState.status !== "ACTIVE") {
+      throw new HttpsError("failed-precondition", "Foreign Contact n'est pas votre mission personnelle en cours.");
+    }
+
+    if (source.agencyId === target.agencyId) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Cet agent appartient à votre propre agence. Foreign Contact exige un agent étranger."
+      );
+    }
+
+    if (contactSnap.exists) {
+      const contact = contactSnap.data();
+      if (contact.status === "CONFIRMED") {
+        result = { status: "CONFIRMED", otherCode: target.agentCode, message: "Ce contact étranger est déjà authentifié." };
+        return;
+      }
+      result = {
+        status: "PENDING",
+        message: contact.requestedByPlayerId === playerId
+          ? `Demande déjà envoyée. L'Agent ${target.agentCode} doit la confirmer sur son terminal.`
+          : `L'Agent ${target.agentCode} vous a déjà envoyé une demande. Consultez l'alerte sur votre terminal.`
+      };
+      return;
+    }
+
+    const now = Timestamp.now();
+    tx.set(contactRef, {
+      sourceMission: "M07",
+      status: "PENDING",
+      participantIds: pairIds,
+      requestedByPlayerId: playerId,
+      targetPlayerId,
+      fromUid: source.uid || null,
+      toUid: target.uid || null,
+      agencies: [source.agencyId, target.agencyId],
+      playerCodes: {
+        [playerId]: source.agentCode,
+        [targetPlayerId]: target.agentCode
+      },
+      createdAt: now,
+      confirmedAt: null
+    });
+
+    tx.set(targetRef.collection("notifications").doc(contactRef.id), {
+      type: "M07_REQUEST",
+      status: "PENDING",
+      contactId: contactRef.id,
+      fromPlayerId: playerId,
+      fromCode: source.agentCode,
+      fromAgency: source.agencyId,
+      message: `Agent ${source.agentCode} (${source.agencyId}) demande une authentification Foreign Contact.`,
+      createdAt: now
+    });
+
+    result = {
+      status: "PENDING",
+      message: `Demande envoyée à l'Agent ${target.agentCode} (${target.agencyId}). Il doit confirmer le contact sur son terminal.`
+    };
+  });
+
+  if (result.status === "CONFIRMED") {
+    await completePersonalMission(sessionId, playerId, "M07", {
+      progressValue: "1/1",
+      lastInput: result.otherCode
+    });
+  }
+
+  await logEvent(sessionId, {
+    type: "FOREIGN_CONTACT_REQUEST",
+    missionId: "M07",
+    playerId,
+    targetPlayerId
+  });
+
+  return { ok: true, ...result };
+});
+
+exports.confirmForeignContact = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const contactId = clean(request.data && request.data.contactId);
+  if (!sessionId || !playerId || !contactId) {
+    throw new HttpsError("invalid-argument", "Confirmation incomplète.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const contactRef = sessionRef.collection("contacts").doc(contactId);
+  let contactData = null;
+
+  await db.runTransaction(async tx => {
+    const contactSnap = await tx.get(contactRef);
+    if (!contactSnap.exists) {
+      throw new HttpsError("not-found", "Cette demande n'existe plus.");
+    }
+    const contact = contactSnap.data();
+    if (contact.sourceMission !== "M07") {
+      throw new HttpsError("invalid-argument", "Cette demande n'est pas un Foreign Contact.");
+    }
+    if (!(contact.participantIds || []).includes(playerId)) {
+      throw new HttpsError("permission-denied", "Cette demande ne vous est pas destinée.");
+    }
+    if (contact.requestedByPlayerId === playerId) {
+      throw new HttpsError("failed-precondition", "La confirmation doit être effectuée par l'autre agent.");
+    }
+
+    const playerRef = sessionRef.collection("players").doc(playerId);
+    const playerSnap = await tx.get(playerRef);
+    if (!playerSnap.exists || playerSnap.data().uid !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+    }
+
+    if (contact.status !== "CONFIRMED") {
+      const now = Timestamp.now();
+      tx.update(contactRef, {
+        status: "CONFIRMED",
+        confirmedAt: now,
+        toUid: request.auth.uid
+      });
+      tx.set(playerRef.collection("notifications").doc(contactId), {
+        status: "CONFIRMED",
+        confirmedAt: now
+      }, { merge: true });
+    }
+
+    contactData = contact;
+  });
+
+  const participantIds = contactData.participantIds || [];
+  for (const id of participantIds) {
+    const otherId = participantIds.find(x => x !== id);
+    const otherCode = contactData.playerCodes && otherId ? contactData.playerCodes[otherId] : "";
+    try {
+      await completePersonalMission(sessionId, id, "M07", {
+        progressValue: "1/1",
+        lastInput: otherCode
+      });
+    } catch (error) {
+      if (!(error instanceof HttpsError) || error.code !== "failed-precondition") {
+        console.error("M07 completion", error);
+      }
+    }
+  }
+
+  await logEvent(sessionId, {
+    type: "FOREIGN_CONTACT_CONFIRMED",
+    missionId: "M07",
+    playerId,
+    contactId
+  });
+
+  return { ok: true, status: "CONFIRMED", message: "Contact étranger authentifié." };
+});
+
+async function stageVisitAnswer(sessionId, playerId, missionId, locationId) {
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  let staged = false;
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(playerRef);
+    if (!snap.exists) return;
+    const player = snap.data();
+    const normalized = normalizePlayerMissions(player);
+    const state = normalized.missions[missionId];
+    if (!state || state.status !== "ACTIVE") return;
+
+    const missions = {
+      ...normalized.missions,
+      [missionId]: {
+        ...state,
+        progressValue: "1/2",
+        lastLocation: locationId,
+        attempts: Number(state.attempts || 0)
+      }
+    };
+
+    tx.update(playerRef, { missions });
+    staged = true;
+  });
+
+  return staged;
+}
+
+async function processSequenceScan(sessionId, playerId, locationId) {
+  const mission = MISSION.M05;
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  const playerSnap = await playerRef.get();
+  if (!playerSnap.exists) return null;
+  const player = playerSnap.data();
+  const state = normalizePlayerMissions(player).missions.M05;
+  if (!state || state.status !== "ACTIVE" || !mission.route.includes(locationId)) return null;
+
+  const currentIndex = Math.max(0, Number(state.progressIndex || 0));
+  const expected = mission.route[currentIndex];
+  if (locationId !== expected) {
+    return {
+      handled: true,
+      complete: false,
+      wrongOrder: true,
+      currentIndex,
+      expected
+    };
+  }
+
+  const nextIndex = currentIndex + 1;
+  if (nextIndex >= mission.route.length) {
+    await completePersonalMission(sessionId, playerId, "M05", {
+      progressValue: `${mission.route.length}/${mission.route.length}`,
+      progressIndex: mission.route.length,
+      lastLocation: locationId
+    });
+    return { handled: true, complete: true, currentIndex: nextIndex };
+  }
+
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(playerRef);
+    if (!snap.exists) return;
+    const latest = snap.data();
+    const normalized = normalizePlayerMissions(latest);
+    const latestState = normalized.missions.M05;
+    if (!latestState || latestState.status !== "ACTIVE") return;
+    tx.update(playerRef, {
+      missions: {
+        ...normalized.missions,
+        M05: {
+          ...latestState,
+          progressIndex: nextIndex,
+          progressValue: `${nextIndex}/${mission.route.length}`,
+          lastLocation: locationId,
+          attempts: Number(latestState.attempts || 0) + 1
+        }
+      }
+    });
+  });
+
+  return {
+    handled: true,
+    complete: false,
+    currentIndex: nextIndex,
+    nextLocation: mission.route[nextIndex]
+  };
+}
+
+async function processQrRaceScan(sessionId, playerId, locationId) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerRef = sessionRef.collection("players").doc(playerId);
+  let result = null;
+
+  await ensurePersonalTimedMissionStarted(sessionId, playerId);
+
+  await db.runTransaction(async tx => {
+    const [sessionSnap, playerSnap] = await Promise.all([tx.get(sessionRef), tx.get(playerRef)]);
+    if (!sessionSnap.exists || !playerSnap.exists) return;
+    const session = sessionSnap.data();
+    const player = playerSnap.data();
+    const normalized = normalizePlayerMissions(player);
+    const missionId = normalized.activeMissionIds[0] || "";
+    const mission = MISSION[missionId];
+    const state = normalized.missions[missionId] || {};
+    if (!mission || mission.type !== "QR_RACE" || state.status !== "ACTIVE") return;
+
+    const remainingMs = personalTimedRemainingMs(session, state, mission);
+    if (remainingMs <= 0 && session.status !== "PAUSED") {
+      const now = Timestamp.now();
+      const next = withPersonalMissionExit(
+        { ...player, ...normalized }, missionId, "FAILED",
+        { failedAt: now, failureReason: "COUNTDOWN_EXPIRED" }
+      );
+      tx.update(playerRef, {
+        missions: next.missions,
+        completedMissionIds: next.completedMissionIds,
+        activeMissionIds: next.activeMissionIds
+      });
+      result = { handled: true, expired: true, missionId, nextMissionId: next.activeMissionIds[0] || "", remainingMs: 0 };
+      return;
+    }
+
+    const allowed = Array.isArray(mission.allowedLocations) ? mission.allowedLocations : [];
+    if (allowed.length && !allowed.includes(locationId)) {
+      result = { handled: true, missionId, rejected: true, reason: "NOT_ALLOWED", remainingMs };
+      return;
+    }
+
+    const scans = Array.isArray(state.scannedLocations) ? [...state.scannedLocations] : [];
+    if (scans.includes(locationId)) {
+      result = { handled: true, missionId, duplicate: true, count: scans.length, required: mission.requiredScans, remainingMs };
+      return;
+    }
+
+    if (mission.ordered === true && allowed.length) {
+      const expected = allowed[scans.length] || "";
+      if (expected && expected !== locationId) {
+        result = { handled: true, missionId, wrongOrder: true, expected, count: scans.length, required: mission.requiredScans, remainingMs };
+        return;
+      }
+    }
+
+    scans.push(locationId);
+    const required = Math.max(1, Number(mission.requiredScans || 2));
+    if (scans.length >= required) {
+      const now = Timestamp.now();
+      const completedState = withMissionCompletion(
+        { ...player, ...normalized }, missionId,
+        { scannedLocations: scans, progressValue: `${required}/${required}`, completedAt: now }
+      );
+      const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
+      const scoreSnap = await tx.get(scoreRef);
+      const score = scoreSnap.exists ? scoreSnap.data() : {};
+      tx.update(playerRef, {
+        missions: completedState.missions,
+        completedMissionIds: completedState.completedMissionIds,
+        activeMissionIds: completedState.activeMissionIds,
+        score: Number(player.score || 0) + Number(mission.pointsAgent || 0)
+      });
+      tx.set(scoreRef, {
+        agencyId: player.agencyId,
+        score: Number(score.score || 0) + Number(mission.pointsAgent || 0),
+        personalPoints: Number(score.personalPoints || 0) + Number(mission.pointsAgent || 0),
+        agencyBonus: Number(score.agencyBonus || 0),
+        updatedAt: now
+      }, { merge: true });
+      result = { handled: true, complete: true, missionId, count: required, required, scans, remainingMs, points: Number(mission.pointsAgent || 0) };
+      return;
+    }
+
+    tx.update(playerRef, {
+      missions: {
+        ...normalized.missions,
+        [missionId]: {
+          ...state,
+          scannedLocations: scans,
+          progressValue: `${scans.length}/${required}`,
+          lastLocation: locationId
+        }
+      }
+    });
+    result = { handled: true, complete: false, missionId, count: scans.length, required, scans, remainingMs };
+  });
+
+  if (result && result.complete) {
+    await logEvent(sessionId, { type: "MISSION_COMPLETE", missionId: result.missionId, playerId, pointsAgent: result.points, mechanic: "QR_RACE" });
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  } else if (result && result.expired) {
+    await logEvent(sessionId, { type: "MISSION_FAILED", missionId: result.missionId, playerId, reason: "COUNTDOWN_EXPIRED" });
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  } else if (result && result.handled && !result.rejected && !result.duplicate && !result.wrongOrder) {
+    await logEvent(sessionId, { type: "QR_RACE_SCAN", missionId: result.missionId, playerId, locationId, progress: `${result.count}/${result.required}` });
+  }
+  return result;
+}
+
+exports.scanLocation = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const locationId = clean(request.data && request.data.locationId).toUpperCase();
+  if (!sessionId || !playerId || !locationId) {
+    throw new HttpsError("invalid-argument", "Scan incomplet.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const locationSnap = await db.collection("locations").doc(locationId).get();
+  if (!locationSnap.exists || locationSnap.data().enabled === false) {
+    throw new HttpsError("not-found", "Lieu inconnu ou inactif.");
+  }
+  const location = { id: locationId, ...locationSnap.data() };
+
+  await logEvent(sessionId, {
+    type: "LOCATION_SCAN",
+    locationId,
+    playerId,
+    uid: request.auth.uid,
+    agencyId: player.agencyId,
+    agentCode: player.agentCode
+  });
+
+  const race = await processQrRaceScan(sessionId, playerId, locationId);
+  if (race && race.handled) {
+    const raceMission = MISSION[race.missionId];
+    if (race.expired) {
+      return { ok: true, location, operation: operationBase(race.missionId, location, {
+        screenType: "INFO", tone: "error", classification: "MISSION ÉCHOUÉE",
+        stateLabel: "TEMPS ÉCOULÉ",
+        message: "Le réseau s'est refermé avant la fin de votre course.",
+        instruction: "Aucun point n'est attribué. Un nouvel ordre a été transmis."
+      }) };
+    }
+    if (race.rejected) {
+      return { ok: true, location, operation: operationBase(race.missionId, location, {
+        screenType: "INFO", tone: "pending", classification: "COURSE EN COURS",
+        stateLabel: `${race.count || 0}/${race.required || raceMission.requiredScans}`,
+        message: "Ce point ne fait pas partie des relais autorisés pour cette course.",
+        instruction: "Trouvez un autre QR de terrain avant la fin du compte à rebours."
+      }) };
+    }
+    if (race.duplicate) {
+      return { ok: true, location, operation: operationBase(race.missionId, location, {
+        screenType: "INFO", tone: "pending", classification: "COURSE EN COURS",
+        stateLabel: `${race.count}/${race.required}`,
+        message: "Ce QR a déjà été validé pour cette mission.",
+        instruction: "Vous devez trouver un point différent."
+      }) };
+    }
+    if (race.wrongOrder) {
+      return { ok: true, location, operation: operationBase(race.missionId, location, {
+        screenType: "INFO", tone: "pending", classification: "COURSE EN COURS",
+        stateLabel: `${race.count}/${race.required}`,
+        message: "Relais valide, mais pas dans le bon ordre.",
+        instruction: `Prochain relais attendu : ${race.expected}.`
+      }) };
+    }
+    return { ok: true, location, operation: operationBase(race.missionId, location, {
+      screenType: race.complete ? "SUCCESS" : "INFO",
+      tone: "success",
+      classification: race.complete ? "MISSION ACCOMPLIE" : "COURSE EN COURS",
+      stateLabel: race.complete ? `${race.required}/${race.required} QR VALIDÉS` : `${race.count}/${race.required} QR VALIDÉS`,
+      message: race.complete ? "Tous les relais ont été sécurisés avant la fin du chrono." : "QR validé. Continuez immédiatement.",
+      instruction: race.complete ? `+${race.points} points personnels ajoutés à votre dossier.` : `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
+    }) };
+  }
+
+  const rendezvous = await processRendezvousScan(sessionId, playerId, player, locationId);
+  const flash = await processFlashScan(sessionId, playerId, player, locationId);
+
+  const sequence = await processSequenceScan(sessionId, playerId, locationId);
+  if (sequence && sequence.handled) {
+    if (sequence.wrongOrder) {
+      return {
+        ok: true,
+        location,
+        operation: operationBase("M05", location, {
+          screenType: "SEQUENCE",
+          tone: "pending",
+          classification: "OPÉRATION EN COURS",
+          stateLabel: `ÉTAPE ${sequence.currentIndex}/3`,
+          message: "Ce point appartient peut-être au réseau, mais ce n'est pas votre prochain relais.",
+          instruction: `Prochain point attendu : ${sequence.expected}. Votre progression est conservée.`
+        })
+      };
+    }
+
+    if (sequence.complete) {
+      return {
+        ok: true,
+        location,
+        operation: operationBase("M05", location, {
+          screenType: "SUCCESS",
+          tone: "success",
+          classification: "MISSION ACCOMPLIE",
+          stateLabel: "3/3 RELAIS VALIDÉS",
+          message: "La route sécurisée est complète.",
+          instruction: `+${MISSION.M05.pointsAgent} points personnels ajoutés à votre dossier.`
+        })
+      };
+    }
+
+    return {
+      ok: true,
+      location,
+      operation: operationBase("M05", location, {
+        screenType: "SEQUENCE",
+        tone: "success",
+        classification: "OPÉRATION EN COURS",
+        stateLabel: `ÉTAPE ${sequence.currentIndex}/3 VALIDÉE`,
+        message: "Le relais est confirmé et la route reste sécurisée.",
+        instruction: `Prochain relais : ${sequence.nextLocation}.`
+      })
+    };
+  }
+
+  const latestPlayerSnap = await db.collection("sessions").doc(sessionId).collection("players").doc(playerId).get();
+  const latestPlayer = latestPlayerSnap.data();
+  const normalized = normalizePlayerMissions(latestPlayer);
+
+  let personalOperation = null;
+
+  if (normalized.missions.M04.status === "ACTIVE" && locationId === MISSION.M04.locationId) {
+    await stageVisitAnswer(sessionId, playerId, "M04", locationId);
+    personalOperation = operationBase("M04", location, {
+      screenType: "ANSWER",
+      tone: "success",
+      classification: "OPÉRATION EN COURS",
+      stateLabel: "ÉTAPE 1/2 VALIDÉE",
+      message: "Le point de terrain est sécurisé. Le document physique peut maintenant être exploité.",
+      instruction: "Examinez le document puis transmettez le code demandé.",
+      prompt: "Quel est le nom de code indiqué sur le document ?",
+      answerEnabled: true
+    });
+  } else if (normalized.missions.M06.status === "ACTIVE" && locationId === MISSION.M06.locationId) {
+    await stageVisitAnswer(sessionId, playerId, "M06", locationId);
+    personalOperation = operationBase("M06", location, {
+      screenType: "ANSWER",
+      tone: "success",
+      classification: "OPÉRATION EN COURS",
+      stateLabel: "ÉTAPE 1/2 VALIDÉE",
+      message: "La fréquence clandestine est verrouillée. Une transmission chiffrée vient d'être interceptée.",
+      instruction: "Décodez la séquence puis transmettez le nom de la ville.",
+      prompt: "Quelle ville est transmise par la station ?",
+      answerEnabled: true,
+      transmission: "2 · 5 · 18 · 12 · 9 · 14",
+      decoderHint: "1=A · 2=B · 3=C · … · 26=Z"
+    });
+  } else if (normalized.missions.M03.status === "ACTIVE" && locationId === MISSION.M03.locationId) {
+    await completePersonalMission(sessionId, playerId, "M03", {
+      progressValue: "1/1",
+      lastLocation: locationId
+    });
+    personalOperation = operationBase("M03", location, {
+      screenType: "SUCCESS",
+      tone: "success",
+      classification: "MISSION ACCOMPLIE",
+      stateLabel: "OBJECTIF VALIDÉ",
+      message: "Dead Drop Alpha est enregistré dans votre dossier.",
+      instruction: `+${MISSION.M03.pointsAgent} points personnels ajoutés à votre dossier.`
+    });
+  }
+
+  if (flash && flash.active && !flash.complete) {
+    return {
+      ok: true,
+      location,
+      operation: operationBase("M11", location, {
+        screenType: "ANSWER",
+        tone: "success",
+        classification: "FLASH PRIORITAIRE · OPÉRATION D'AGENCE",
+        stateLabel: "ÉTAPE 1/2 VALIDÉE",
+        message: "Une transmission prioritaire vient d'être interceptée au poste d'écoute.",
+        instruction: `Recopiez l'heure opérationnelle contenue dans le flash puis transmettez-la au terminal.${personalOperation ? ` ${personalOperation.title} a également avancé.` : ""}`,
+        prompt: MISSION.M11.answerPrompt || "Quelle heure opérationnelle est répétée dans la transmission ?",
+        answerEnabled: true,
+        transmission: MISSION.M11.transmission || "FLASH // RENDEZ-VOUS 22:50 // CONFIRMÉ // 22:50 // FIN",
+        decoderHint: MISSION.M11.decoderHint || "Format attendu : HH:MM"
+      })
+    };
+  }
+
+  if (flash && flash.expired && !personalOperation) {
+    return {
+      ok: true,
+      location,
+      operation: operationBase("M11", location, {
+        screenType: "INFO",
+        tone: "error",
+        classification: "FLASH PRIORITAIRE",
+        stateLabel: "TRANSMISSION PERDUE",
+        message: "La fenêtre d'interception est terminée.",
+        instruction: "Aucun point n'est attribué pour Flash Transmission. Operation Checkmate reste disponible pour votre agence."
+      })
+    };
+  }
+
+  if (flash && flash.locked && !personalOperation) {
+    return {
+      ok: true,
+      location,
+      operation: operationBase("M11", location, {
+        screenType: "INFO",
+        tone: "pending",
+        classification: "POSTE D'ÉCOUTE",
+        stateLabel: "AUCUNE ALERTE PRIORITAIRE",
+        message: "Le poste d'écoute est opérationnel, mais aucune Flash Transmission n'est active pour votre agence.",
+        instruction: "Poursuivez vos opérations en cours."
+      })
+    };
+  }
+
+  if (rendezvous && rendezvous.active) {
+    const progressText = `${rendezvous.count}/${rendezvous.required}`;
+    const minutes = Math.max(1, Math.round(rendezvous.windowSeconds / 60));
+    return {
+      ok: true,
+      location,
+      operation: operationBase("M10", location, {
+        screenType: rendezvous.complete ? "SUCCESS" : "INFO",
+        tone: rendezvous.complete ? "success" : "pending",
+        classification: rendezvous.complete ? "OPÉRATION D'AGENCE ACCOMPLIE" : "OPÉRATION D'AGENCE",
+        stateLabel: rendezvous.complete ? `${progressText} VALIDÉ` : `${progressText} · ${minutes} MIN`,
+        message: rendezvous.complete
+          ? "La cellule est réunie au point de rendez-vous."
+          : "Votre présence est enregistrée. Les autres agents de votre agence doivent scanner ce même point dans la fenêtre de coordination.",
+        instruction: rendezvous.complete
+          ? `+${MISSION.M10.pointsAgency} points agence.${personalOperation ? ` ${personalOperation.title} a également été validée.` : ""}`
+          : `Présences : ${rendezvous.participatingCodes.map(code => `Agent ${code}`).join(", ") || "vous"}.`
+      })
+    };
+  }
+
+  if (personalOperation) {
+    return { ok: true, location, operation: personalOperation };
+  }
+
+
+  return {
+    ok: true,
+    location,
+    operation: {
+      screenType: "INFO",
+      tone: "pending",
+      classification: "POINT DE TERRAIN",
+      stateLabel: "AUCUNE MISSION ACTIVE",
+      title: location.name || locationId,
+      locationId,
+      locationName: location.name || "",
+      message: "Ce point est reconnu, mais aucune de vos missions en cours ne demande actuellement ce lieu.",
+      instruction: "Consultez votre terminal pour voir quelles opérations sont actives."
+    }
+  };
+});
+
+exports.submitMissionAnswer = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const missionId = clean(request.data && request.data.missionId).toUpperCase();
+  const answer = clean(request.data && request.data.answer);
+  if (!sessionId || !playerId || !missionId) {
+    throw new HttpsError("invalid-argument", "Réponse incomplète.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+
+  if (missionId === "M11") {
+    const sessionRef = db.collection("sessions").doc(sessionId);
+    const missionRef = sessionRef.collection("agencyMissions").doc(`M11-${player.agencyId}`);
+    const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
+    let completed = false;
+    let newlyCompleted = false;
+    let wrong = false;
+
+    await db.runTransaction(async tx => {
+      const [sessionSnap, missionSnap, scoreSnap] = await Promise.all([
+        tx.get(sessionRef),
+        tx.get(missionRef),
+        tx.get(scoreRef)
+      ]);
+      if (!sessionSnap.exists || !missionSnap.exists) {
+        throw new HttpsError("not-found", "Flash Transmission introuvable.");
+      }
+      const session = sessionSnap.data();
+      const state = missionSnap.data();
+      if (state.status === "COMPLETE") {
+        completed = true;
+        return;
+      }
+      if (state.status === "FAILED" || (state.status === "ACTIVE" && flashRemainingMs(session, state) <= 0 && session.status !== "PAUSED")) {
+        throw new HttpsError("deadline-exceeded", "La transmission a disparu : le compte à rebours est terminé.");
+      }
+      if (state.status !== "ACTIVE" || !state.scanned) {
+        throw new HttpsError("failed-precondition", "Le flash doit d'abord être capté au Poste d'écoute.");
+      }
+
+      const attempts = Number(state.attempts || 0) + 1;
+      if (normalizeFinalTime(answer) !== normalizeFinalTime(MISSION.M11.answer)) {
+        tx.update(missionRef, { attempts, lastInput: answer });
+        wrong = true;
+        return;
+      }
+
+      const score = scoreSnap.exists ? scoreSnap.data() : {};
+      const now = Timestamp.now();
+      tx.update(missionRef, {
+        status: "COMPLETE",
+        progressValue: "2/2",
+        completedAt: now,
+        attempts,
+        lastInput: answer,
+        pointsAwarded: MISSION.M11.pointsAgency,
+        acquiredIntel: MISSION.M11.intelReward
+      });
+      tx.set(scoreRef, {
+        agencyId: player.agencyId,
+        score: Number(score.score || 0) + MISSION.M11.pointsAgency,
+        personalPoints: Number(score.personalPoints || 0),
+        agencyBonus: Number(score.agencyBonus || 0) + MISSION.M11.pointsAgency,
+        updatedAt: now
+      }, { merge: true });
+
+      const m12Ref = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
+      tx.set(m12Ref, {
+        missionId: "M12",
+        agencyId: player.agencyId,
+        status: "ACTIVE",
+        startedAt: now,
+        progressValue: "0/4"
+      }, { merge: true });
+      completed = true;
+      newlyCompleted = true;
+    });
+
+    if (wrong) {
+      await logEvent(sessionId, {
+        type: "MISSION_ANSWER",
+        missionId: "M11",
+        playerId,
+        agencyId: player.agencyId,
+        result: "FAIL"
+      });
+      return {
+        ok: true,
+        status: "FAIL",
+        message: "Transmission mal recopiée. Vérifiez le flash.",
+        operation: operationBase("M11", { id: "D03", name: "Poste d'écoute" }, {
+          screenType: "ANSWER",
+          tone: "error",
+          classification: "FLASH PRIORITAIRE · OPÉRATION D'AGENCE",
+          stateLabel: "TRANSMISSION REFUSÉE",
+          message: "L'heure transmise ne correspond pas au flash intercepté.",
+          instruction: "Relisez la transmission et essayez à nouveau.",
+          prompt: MISSION.M11.answerPrompt || "Quelle heure opérationnelle est répétée dans la transmission ?",
+          answerEnabled: true,
+          transmission: MISSION.M11.transmission || "FLASH // RENDEZ-VOUS 22:50 // CONFIRMÉ // 22:50 // FIN",
+          decoderHint: MISSION.M11.decoderHint || "Format attendu : HH:MM"
+        })
+      };
+    }
+
+    if (newlyCompleted) {
+      await awardAgencyIntelToPlayers(sessionId, player.agencyId, MISSION.M11.intelReward, "M11");
+      await logEvent(sessionId, {
+        type: "MISSION_COMPLETE",
+        missionId: "M11",
+        playerId,
+        agencyId: player.agencyId,
+        pointsAgency: MISSION.M11.pointsAgency
+      });
+    }
+
+    return {
+      ok: true,
+      status: "SUCCESS",
+      message: `Flash Transmission accomplie. +${MISSION.M11.pointsAgency} points agence.`,
+      operation: operationBase("M11", { id: "D03", name: "Poste d'écoute" }, {
+        screenType: "SUCCESS",
+        tone: "success",
+        classification: "FLASH DÉCHIFFRÉ · OPÉRATION D'AGENCE",
+        stateLabel: "OBJECTIF VALIDÉ",
+        message: "L'heure opérationnelle a été authentifiée et transmise à votre cellule.",
+        instruction: "Ce renseignement est désormais disponible pour tous les agents de votre agence.",
+        intelReward: MISSION.M11.intelReward
+      })
+    };
+  }
+
+  if (!["M04", "M06"].includes(missionId)) {
+    throw new HttpsError("invalid-argument", "Cette mission n'attend pas ce type de réponse.");
+  }
+
+  const mission = MISSION[missionId];
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+  const snap = await playerRef.get();
+  const current = normalizePlayerMissions(snap.data()).missions[missionId];
+  if (!current || current.status !== "ACTIVE") {
+    throw new HttpsError("failed-precondition", "Cette mission n'est pas votre mission personnelle en cours.");
+  }
+  if (current.lastLocation !== mission.locationId) {
+    throw new HttpsError("failed-precondition", "Rejoignez d'abord le point indiqué et scannez son QR.");
+  }
+
+  let expectedAnswer = mission.answer;
+  if (mission.adaptiveIntel !== false) {
+    const privateSnap = await db.collection("sessions").doc(sessionId)
+      .collection("privateIntelObjectives").doc(playerId).get();
+    const privateData = privateSnap.exists ? privateSnap.data() : {};
+    const objective = privateData && privateData[missionId];
+    if (objective && objective.answer) expectedAnswer = objective.answer;
+  }
+
+  if (normalizeAnswer(answer) !== normalizeAnswer(expectedAnswer)) {
+    await db.runTransaction(async tx => {
+      const latestSnap = await tx.get(playerRef);
+      if (!latestSnap.exists) return;
+      const latest = latestSnap.data();
+      const normalized = normalizePlayerMissions(latest);
+      const state = normalized.missions[missionId];
+      tx.update(playerRef, {
+        missions: {
+          ...normalized.missions,
+          [missionId]: {
+            ...state,
+            attempts: Number(state.attempts || 0) + 1,
+            lastInput: answer
+          }
+        }
+      });
+    });
+
+    await logEvent(sessionId, {
+      type: "MISSION_ANSWER",
+      missionId,
+      playerId,
+      agencyId: player.agencyId,
+      result: "FAIL"
+    });
+
+    return {
+      ok: true,
+      status: "FAIL",
+      message: "Code non reconnu. Vérifiez le document et réessayez.",
+      operation: operationBase(missionId, { id: mission.locationId, name: mission.locationId }, {
+        screenType: "ANSWER",
+        tone: "error",
+        classification: "OPÉRATION EN COURS",
+        stateLabel: "CODE REFUSÉ",
+        message: "Le code transmis n'est pas reconnu.",
+        instruction: missionId === "M06"
+          ? "Reprenez la séquence avec la clé alphabétique puis essayez à nouveau."
+          : "Vérifiez le document puis essayez à nouveau.",
+        prompt: missionId === "M06"
+          ? "Quelle ville est transmise par la station ?"
+          : "Quel est le nom de code indiqué sur le document ?",
+        answerEnabled: true,
+        transmission: missionId === "M06" ? "2 · 5 · 18 · 12 · 9 · 14" : "",
+        decoderHint: missionId === "M06" ? "1=A · 2=B · 3=C · … · 26=Z" : ""
+      })
+    };
+  }
+
+  await completePersonalMission(
+    sessionId,
+    playerId,
+    missionId,
+    {
+      progressValue: "2/2",
+      lastInput: answer,
+      lastLocation: mission.locationId
+    },
+    mission.intelReward || null
+  );
+
+  return {
+    ok: true,
+    status: "SUCCESS",
+    message: `${mission.name} accomplie. +${mission.pointsAgent} points.`,
+    operation: operationBase(missionId, { id: mission.locationId, name: mission.locationId }, {
+      screenType: "SUCCESS",
+      tone: "success",
+      classification: "MISSION ACCOMPLIE",
+      stateLabel: "OBJECTIF VALIDÉ",
+      message: "Le code transmis a été accepté par votre agence.",
+      instruction: `+${mission.pointsAgent} points personnels ajoutés à votre dossier.`,
+      intelReward: mission.intelReward || null
+    })
+  };
+});
+
+function infiltrationIntelFromTarget(target, mission, sourceAgency) {
+  const protocol = target.recognitionProtocol || {};
+  const mode = clean(mission.rewardMode || "APPROACH_PHRASE").toUpperCase();
+  const options = [
+    ["APPROACH_PHRASE", "PHRASE D'APPROCHE", clean(protocol.approachPhrase)],
+    ["CONFIRMATION_PHRASE", "PHRASE DE CONFIRMATION", clean(protocol.confirmationPhrase)],
+    ["GESTURE", "GESTE DE RECONNAISSANCE", clean(protocol.gesture)]
+  ].filter(row => row[2]);
+  let selected = options.find(row => row[0] === mode);
+  if (!selected && mode === "RANDOM_PROTOCOL" && options.length) {
+    const hash = crypto.createHash("sha256").update(`${sourceAgency}:${target.agencyId}:${target.agentCode}`).digest();
+    selected = options[hash[0] % options.length];
+  }
+  if (!selected) selected = options[0] || ["APPROACH_PHRASE", "PROTOCOLE", "Renseignement indisponible"];
+  return {
+    id: `INFIL-${sourceAgency}-${target.agencyId}-${target.agentCode}-${selected[0]}`,
+    name: `Infiltration ${target.agencyId}`,
+    category: selected[1],
+    value: `${target.agencyId} · ${selected[2]}`,
+    visibility: "AGENT"
+  };
+}
+
+exports.submitInfiltration = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const targetToken = normalizeToken(request.data && request.data.targetToken);
+  if (!sessionId || !playerId || !targetToken) {
+    throw new HttpsError("invalid-argument", "Scan d'infiltration incomplet.");
+  }
+  await getActiveSession(sessionId, true);
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const sourceRef = sessionRef.collection("players").doc(playerId);
+
+  const targetAgentQuery = await db.collection("agents").where("qrToken", "==", targetToken).limit(1).get();
+  if (targetAgentQuery.empty) throw new HttpsError("not-found", "Carte agent inconnue.");
+  const targetPlayerId = targetAgentQuery.docs[0].id;
+  if (targetPlayerId === playerId) throw new HttpsError("invalid-argument", "Vous ne pouvez pas infiltrer votre propre carte.");
+  const targetRef = sessionRef.collection("players").doc(targetPlayerId);
+  const mission = MISSION.M14;
+  const infiltrationRef = sessionRef.collection("infiltrations").doc(`M14__${targetPlayerId}__BY__${clean((await sourceRef.get()).data()?.agencyId)}`);
+  let result = null;
+
+  await db.runTransaction(async tx => {
+    const [sourceSnap, targetSnap, infiltrationSnap] = await Promise.all([
+      tx.get(sourceRef), tx.get(targetRef), tx.get(infiltrationRef)
+    ]);
+    if (!sourceSnap.exists || !targetSnap.exists) throw new HttpsError("not-found", "Agent absent de cette partie.");
+    const source = sourceSnap.data();
+    const target = targetSnap.data();
+    if (source.uid !== request.auth.uid) throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
+    const normalized = normalizePlayerMissions(source);
+    const state = normalized.missions.M14 || {};
+    if (state.status !== "ACTIVE") throw new HttpsError("failed-precondition", "Infiltration n'est pas votre mission personnelle en cours.");
+    if (source.agencyId === target.agencyId) throw new HttpsError("failed-precondition", "Cette carte appartient à votre propre agence. Trouvez un agent étranger.");
+    if (mission.uniqueTargetPerAgency !== false && infiltrationSnap.exists) {
+      throw new HttpsError("already-exists", "Cette identité a déjà été compromise par votre agence. Trouvez une autre cible.");
+    }
+
+    const scoreRef = sessionRef.collection("scores").doc(source.agencyId);
+    const targetScoreRef = sessionRef.collection("scores").doc(target.agencyId);
+    const [scoreSnap, targetScoreSnap] = await Promise.all([
+      tx.get(scoreRef),
+      tx.get(targetScoreRef)
+    ]);
+    const score = scoreSnap.exists ? scoreSnap.data() : {};
+    const targetScore = targetScoreSnap.exists ? targetScoreSnap.data() : {};
+    const now = Timestamp.now();
+    const intelReward = infiltrationIntelFromTarget(target, mission, source.agencyId);
+    const acquiredIntel = Array.isArray(source.acquiredIntel) ? [...source.acquiredIntel] : [];
+    if (!acquiredIntel.some(item => item && item.id === intelReward.id)) {
+      acquiredIntel.push({ ...intelReward, sourceMission: "M14", acquiredAt: now });
+    }
+    const completed = withMissionCompletion(
+      { ...source, ...normalized }, "M14",
+      { progressValue: "1/1", compromisedPlayerId: targetPlayerId, compromisedAgentCode: target.agentCode, compromisedAgencyId: target.agencyId, completedAt: now }
+    );
+    const personalPoints = Number(mission.pointsAgent || 0);
+    const requestedSteal = Math.max(0, Number(mission.pointsAgency || 0));
+    const availableTargetScore = Math.max(0, Number(targetScore.score || 0));
+    const stolenPoints = Math.min(requestedSteal, availableTargetScore);
+    tx.update(sourceRef, {
+      missions: completed.missions,
+      completedMissionIds: completed.completedMissionIds,
+      activeMissionIds: completed.activeMissionIds,
+      acquiredIntel,
+      score: Number(source.score || 0) + personalPoints
+    });
+    tx.set(scoreRef, {
+      agencyId: source.agencyId,
+      score: Number(score.score || 0) + personalPoints + stolenPoints,
+      personalPoints: Number(score.personalPoints || 0) + personalPoints,
+      agencyBonus: Number(score.agencyBonus || 0) + stolenPoints,
+      updatedAt: now
+    }, { merge: true });
+    tx.set(targetScoreRef, {
+      agencyId: target.agencyId,
+      score: Math.max(0, Number(targetScore.score || 0) - stolenPoints),
+      personalPoints: Number(targetScore.personalPoints || 0),
+      agencyBonus: Number(targetScore.agencyBonus || 0) - stolenPoints,
+      updatedAt: now
+    }, { merge: true });
+    tx.set(infiltrationRef, {
+      missionId: "M14", sourceAgencyId: source.agencyId, sourcePlayerId: playerId,
+      sourceAgentCode: source.agentCode, targetAgencyId: target.agencyId,
+      targetPlayerId, targetAgentCode: target.agentCode, compromisedAt: now,
+      intelCategory: intelReward.category, intelValue: intelReward.value,
+      stolenPoints, requestedSteal
+    });
+    result = {
+      sourceAgencyId: source.agencyId,
+      sourceAgentCode: source.agentCode,
+      targetAgencyId: target.agencyId,
+      targetAgentCode: target.agentCode,
+      intelReward, personalPoints, stolenPoints, requestedSteal
+    };
+  });
+
+  await logEvent(sessionId, {
+    type: "INFILTRATION_SUCCESS", missionId: "M14", playerId,
+    targetPlayerId, targetAgencyId: result.targetAgencyId,
+    agencyId: result.sourceAgencyId, agentCode: result.sourceAgentCode,
+    pointsAgent: result.personalPoints, pointsAgency: result.stolenPoints,
+    stolenPoints: result.stolenPoints, targetPointsDelta: -result.stolenPoints
+  });
+  await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  return {
+    ok: true, status: "SUCCESS",
+    message: result.stolenPoints > 0
+      ? `Infiltration réussie. ${result.stolenPoints} points volés au ${result.targetAgencyId} et transférés à votre agence${result.personalPoints ? ` · +${result.personalPoints} points personnels` : ""}.`
+      : `Infiltration réussie. L'agence ${result.targetAgencyId} n'avait aucun point disponible à voler${result.personalPoints ? ` · +${result.personalPoints} points personnels` : ""}.`,
+    intelReward: result.intelReward,
+    targetAgencyId: result.targetAgencyId,
+    stolenPoints: result.stolenPoints
+  };
+});
+
+
+exports.sendOrganizerNotification = onCall(async request => {
+  requireOrganizer(request);
+  const data = request.data || {};
+  let sessionId = clean(data.sessionId);
+  if (!sessionId) {
+    const runtime = await db.collection("runtime").doc("active").get();
+    sessionId = runtime.exists ? clean(runtime.data().sessionId) : "";
+  }
+  if (!sessionId) throw new HttpsError("failed-precondition", "Aucune partie active.");
+
+  const audienceMode = clean(data.audience).toUpperCase() || "ALL";
+  const priority = clean(data.priority).toUpperCase() || "INFO";
+  const title = clean(data.title) || "TRANSMISSION DU CENTRE";
+  const message = clean(data.message);
+  if (!message) throw new HttpsError("invalid-argument", "Le message est vide.");
+  if (!["ALL", "AGENCY", "PLAYER"].includes(audienceMode)) {
+    throw new HttpsError("invalid-argument", "Destinataire invalide.");
+  }
+  if (!["INFO", "IMPORTANT", "URGENT"].includes(priority)) {
+    throw new HttpsError("invalid-argument", "Priorité invalide.");
+  }
+
+  const audience = {
+    mode: audienceMode,
+    agencyId: clean(data.agencyId).toUpperCase(),
+    agentCode: clean(data.agentCode)
+  };
+  const sent = await fanoutNotification(sessionId, audience, {
+    type: "ORGANIZER_MESSAGE",
+    category: "CENTER",
+    priority,
+    title,
+    message,
+    sourceType: "ORGANIZER",
+    createdAt: Timestamp.now()
+  });
+  if (!sent) throw new HttpsError("not-found", "Aucun destinataire correspondant.");
+
+  await db.collection("sessions").doc(sessionId).collection("broadcasts").add({
+    audience: audienceMode,
+    agencyId: audience.agencyId,
+    agentCode: audience.agentCode,
+    priority,
+    title,
+    message,
+    sent,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  return { ok: true, sent, message: `Transmission envoyée à ${sent} terminal${sent > 1 ? "aux" : ""}.` };
+});
+
+exports.markNotificationsRead = onCall(async request => {
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  if (!sessionId || !playerId) throw new HttpsError("invalid-argument", "Session ou agent manquant.");
+  await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+
+  const col = db.collection("sessions").doc(sessionId).collection("players").doc(playerId).collection("notifications");
+  const snap = await col.get();
+  let batch = db.batch();
+  let writes = 0;
+  let marked = 0;
+  for (const doc of snap.docs) {
+    const row = doc.data();
+    if (["M01_REQUEST", "M07_REQUEST"].includes(clean(row.type).toUpperCase())) continue;
+    if (row.read === true) continue;
+    batch.set(doc.ref, { read: true, readAt: Timestamp.now() }, { merge: true });
+    writes += 1;
+    marked += 1;
+    if (writes >= 400) {
+      await batch.commit();
+      batch = db.batch();
+      writes = 0;
+    }
+  }
+  if (writes) await batch.commit();
+  return { ok: true, marked };
+});
+
+exports.notificationEventRouter = onDocumentCreated("sessions/{sessionId}/events/{eventId}", async event => {
+  const snap = event.data;
+  if (!snap) return;
+  const sessionId = event.params.sessionId;
+  const eventId = event.params.eventId;
+  const data = snap.data() || {};
+  const type = clean(data.type).toUpperCase();
+  const settings = await getNotificationSettings();
+  const identity = await playerIdentityForEvent(sessionId, data);
+  const missionId = clean(data.missionId).toUpperCase();
+  const missionName = eventMissionName(missionId);
+  const agentLabel = settings.notifyShowAgentCode && identity.agentCode
+    ? `Agent ${identity.agentCode}`
+    : "Un agent de votre agence";
+  const pointsAgent = Number(data.pointsAgent || 0);
+  const pointsAgency = Number(data.pointsAgency || 0);
+  const pointSuffix = settings.notifyShowPoints && pointsAgent
+    ? ` · +${pointsAgent} pt${Math.abs(pointsAgent) > 1 ? "s" : ""}`
+    : "";
+
+  if (type === "MISSION_COMPLETE" && settings.notifyMissionComplete && identity.agencyId) {
+    const mission = MISSION[missionId] || {};
+    const agencyMission = mission.scope === "AGENCY";
+    const title = agencyMission ? "OPÉRATION D'AGENCE RÉUSSIE" : "MISSION RÉUSSIE";
+    const message = agencyMission
+      ? `${missionName} est accomplie${settings.notifyShowPoints && pointsAgency ? ` · +${pointsAgency} pts agence` : ""}.`
+      : `${agentLabel} a réussi ${missionName}${pointSuffix}.`;
+    await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: identity.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "ACTIVITY", priority: "INFO", title, message,
+      sourceEventId: eventId, sourceType: type, missionId, agentCode: identity.agentCode, agencyId: identity.agencyId
+    }, eventId);
+    return;
+  }
+
+  if (type === "MISSION_ABANDONED" && settings.notifyMissionAbandon && identity.agencyId) {
+    await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: identity.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "ACTIVITY", priority: "INFO",
+      title: "MISSION ABANDONNÉE",
+      message: `${agentLabel} a abandonné ${missionName} · aucun point obtenu.`,
+      sourceEventId: eventId, sourceType: type, missionId, agentCode: identity.agentCode, agencyId: identity.agencyId
+    }, eventId);
+    return;
+  }
+
+  if (type === "MISSION_FAILED" && settings.notifyMissionFail && identity.agencyId) {
+    await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: identity.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "ACTIVITY", priority: "IMPORTANT",
+      title: "MISSION ÉCHOUÉE",
+      message: `${agentLabel} n'a pas terminé ${missionName} avant la fin du chrono · aucun point obtenu.`,
+      sourceEventId: eventId, sourceType: type, missionId, agentCode: identity.agentCode, agencyId: identity.agencyId
+    }, eventId);
+    return;
+  }
+
+  if (type === "INFILTRATION_SUCCESS" && settings.notifyInfiltration) {
+    const sourceAgencyId = identity.agencyId;
+    const targetAgencyId = clean(data.targetAgencyId).toUpperCase();
+    const stolenPoints = Math.max(0, Number(data.stolenPoints ?? data.pointsAgency ?? 0));
+    if (sourceAgencyId) {
+      await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: sourceAgencyId }, {
+        type: "SECURITY_ACTIVITY", category: "INFILTRATION", priority: "IMPORTANT",
+        title: "INFILTRATION RÉUSSIE",
+        message: `${agentLabel} a compromis le ${targetAgencyId || "réseau adverse"}${settings.notifyShowPoints ? ` · ${stolenPoints} pts volés` : ""}.`,
+        sourceEventId: eventId, sourceType: type, missionId: "M14", agentCode: identity.agentCode,
+        agencyId: sourceAgencyId, targetAgencyId
+      }, `${eventId}__source`);
+    }
+    if (targetAgencyId) {
+      let compromised = "L'identité de l'agent compromis reste inconnue.";
+      if (settings.notifyRevealCompromisedAgent && data.targetPlayerId) {
+        try {
+          const targetSnap = await db.collection("sessions").doc(sessionId).collection("players").doc(clean(data.targetPlayerId)).get();
+          if (targetSnap.exists) compromised = `Agent ${clean(targetSnap.data().agentCode)} a été compromis.`;
+        } catch (_) {}
+      }
+      await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: targetAgencyId }, {
+        type: "SECURITY_ALERT", category: "SECURITY", priority: "URGENT",
+        title: "⚠ ALERTE SÉCURITÉ",
+        message: `Votre agence a été compromise.${settings.notifyShowPoints ? ` ${stolenPoints} points ont été dérobés.` : ""} ${compromised}`,
+        sourceEventId: eventId, sourceType: type, missionId: "M14", agencyId: targetAgencyId,
+        targetAgencyId
+      }, `${eventId}__target`);
+    }
+    return;
+  }
+
+  if (type === "RENDEZVOUS_SCAN" && data.complete === true && identity.agencyId) {
+    await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: identity.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "AGENCY", priority: "IMPORTANT",
+      title: "RENDEZVOUS ACCOMPLI",
+      message: `Votre cellule a validé Rendezvous${settings.notifyShowPoints ? ` · +${Number(MISSION.M10.pointsAgency || 0)} pts agence` : ""}. Flash Transmission est désormais prioritaire.`,
+      sourceEventId: eventId, sourceType: type, missionId: "M10", agencyId: identity.agencyId
+    }, eventId);
+    return;
+  }
+
+  if (type === "CHECKMATE_SUBMISSION" && clean(data.result).toUpperCase() === "SUCCESS" && identity.agencyId) {
+    await fanoutNotification(sessionId, { mode: "AGENCY", agencyId: identity.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "AGENCY", priority: "URGENT",
+      title: "OPERATION CHECKMATE",
+      message: `Le dossier final a été validé${settings.notifyShowPoints ? ` · +${Number(MISSION.M12.pointsAgency || 0)} pts agence` : ""}.`,
+      sourceEventId: eventId, sourceType: type, missionId: "M12", agencyId: identity.agencyId
+    }, eventId);
+  }
+});
+
+exports.submitIntelMission = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const missionId = clean(request.data && request.data.missionId).toUpperCase();
+  const answer = clean(request.data && request.data.answer);
+  if (!sessionId || !playerId || !["M08", "M09"].includes(missionId)) {
+    throw new HttpsError("invalid-argument", "Soumission de renseignement invalide.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const { ref: playerRef, player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const mission = MISSION[missionId];
+  const state = normalizePlayerMissions(player).missions[missionId];
+  if (!state || state.status !== "ACTIVE") {
+    throw new HttpsError("failed-precondition", "Cette mission n'est pas votre mission personnelle en cours.");
+  }
+
+  if (normalizeAnswer(answer) !== normalizeAnswer(mission.answer)) {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(playerRef);
+      if (!snap.exists) return;
+      const latest = snap.data();
+      const normalized = normalizePlayerMissions(latest);
+      const latestState = normalized.missions[missionId];
+      tx.update(playerRef, {
+        missions: {
+          ...normalized.missions,
+          [missionId]: {
+            ...latestState,
+            attempts: Number(latestState.attempts || 0) + 1,
+            lastInput: answer
+          }
+        }
+      });
+    });
+
+    await logEvent(sessionId, {
+      type: "INTEL_SUBMISSION",
+      missionId,
+      playerId,
+      agencyId: player.agencyId,
+      result: "FAIL"
+    });
+
+    return {
+      ok: true,
+      status: "FAIL",
+      message: "Renseignement non authentifié. Votre source est peut-être mal informée… ou elle vous ment."
+    };
+  }
+
+  await completePersonalMission(sessionId, playerId, missionId, {
+    progressValue: "1/1",
+    lastInput: answer
+  });
+
+  return {
+    ok: true,
+    status: "SUCCESS",
+    message: `${mission.name} accomplie. +${mission.pointsAgent} points.`
+  };
+});
+
+exports.submitCheckmate = onCall(async request => {
+  await refreshMissionConfig();
+  requireAuth(request);
+  const sessionId = clean(request.data && request.data.sessionId);
+  const playerId = clean(request.data && request.data.playerId);
+  const target = clean(request.data && request.data.target);
+  const location = clean(request.data && request.data.location);
+  const time = clean(request.data && request.data.time);
+  const code = clean(request.data && request.data.code);
+  if (!sessionId || !playerId) {
+    throw new HttpsError("invalid-argument", "Transmission finale incomplète.");
+  }
+
+  await getActiveSession(sessionId, true);
+  const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const missionRef = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
+  const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
+  let success = false;
+
+  await db.runTransaction(async tx => {
+    const [missionSnap, scoreSnap] = await Promise.all([
+      tx.get(missionRef),
+      tx.get(scoreRef)
+    ]);
+    if (!missionSnap.exists) throw new HttpsError("not-found", "Operation Checkmate introuvable.");
+    const state = missionSnap.data();
+    if (state.status === "COMPLETE") {
+      success = true;
+      return;
+    }
+    if (state.status !== "ACTIVE") {
+      throw new HttpsError("failed-precondition", "Operation Checkmate n'est pas encore débloquée.");
+    }
+
+    if (MISSION.M12.enabled === false) {
+      throw new HttpsError("failed-precondition", "Operation Checkmate est désactivée.");
+    }
+    const expected = MISSION.M12.answers;
+    const correct =
+      normalizeAnswer(target) === normalizeAnswer(expected.target) &&
+      normalizeAnswer(location) === normalizeAnswer(expected.location) &&
+      normalizeFinalTime(time) === normalizeFinalTime(expected.time) &&
+      normalizeAnswer(code) === normalizeAnswer(expected.code);
+
+    const attempts = Number(state.attempts || 0) + 1;
+    if (!correct) {
+      tx.update(missionRef, {
+        attempts,
+        lastSubmission: { target, location, time, code },
+        progressValue: "0/4"
+      });
+      return;
+    }
+
+    const now = Timestamp.now();
+    const score = scoreSnap.exists ? scoreSnap.data() : {};
+    tx.update(missionRef, {
+      status: "COMPLETE",
+      progressValue: "4/4",
+      completedAt: now,
+      attempts,
+      lastSubmission: { target, location, time, code },
+      pointsAwarded: MISSION.M12.pointsAgency
+    });
+    tx.set(scoreRef, {
+      agencyId: player.agencyId,
+      score: Number(score.score || 0) + MISSION.M12.pointsAgency,
+      personalPoints: Number(score.personalPoints || 0),
+      agencyBonus: Number(score.agencyBonus || 0) + MISSION.M12.pointsAgency,
+      updatedAt: now
+    }, { merge: true });
+    success = true;
+  });
+
+  await logEvent(sessionId, {
+    type: "CHECKMATE_SUBMISSION",
+    missionId: "M12",
+    playerId,
+    agencyId: player.agencyId,
+    result: success ? "SUCCESS" : "FAIL"
+  });
+
+  return success
+    ? {
+        ok: true,
+        status: "SUCCESS",
+        message: `OPERATION CHECKMATE accomplie : +${MISSION.M12.pointsAgency} points agence.`
+      }
+    : {
+        ok: true,
+        status: "FAIL",
+        message: "Une ou plusieurs informations sont incorrectes. Vérifiez votre dossier et vos sources."
+      };
+});
+
+// === BUILD 0.8 RANDOM ROUTES BEGIN ===
+const RANDOM_ROUTE_BUILD_08 = "0.8.2";
+const RANDOM_ROUTE_POOL_08 = Object.freeze([
+  "M03", "M04", "M05", "M06", "M07", "M08", "M09"
+]);
+const RANDOM_ROUTE_FIXED_FIRST_08 = "M01";
+const RANDOM_ROUTE_FINAL_STATE_081 = Object.freeze({
+  code: "PERSONAL_DOSSIER_CLOSED",
+  title: "Dossier personnel clos.",
+  message: "Votre agence a encore besoin de vous."
+});
+const RANDOM_ROUTE_COLLECTIVE_08 = Object.freeze(["M02", "M10", "M11", "M12"]);
+
+function normalizeMission08_(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+function clampRandomMissionCount08_(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 6;
+  return Math.max(0, Math.min(RANDOM_ROUTE_POOL_08.length, Math.floor(parsed)));
+}
+
+function hashString08_(value) {
+  const text = String(value || "");
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function mulberry3208_(seed) {
+  let a = seed >>> 0;
+  return function random08() {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle08_(values, random) {
+  const result = values.slice();
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+/**
+ * BUILD 0.8.2 — répartition équilibrée PAR ÉTAPE.
+ * Chaque rang du parcours répartit M03–M09 de façon uniforme entre les agents.
+ * Un même agent ne reçoit pas deux fois la même mission dans son parcours.
+ */
+function buildBalancedMissionRoutes08_(players, requestedCount, sessionId) {
+  const randomMissionCount = clampRandomMissionCount08_(requestedCount);
+  const poolSize = RANDOM_ROUTE_POOL_08.length;
+  const usage = Object.fromEntries(RANDOM_ROUTE_POOL_08.map(id => [id, 0]));
+  const slotUsage = Array.from(
+    { length: randomMissionCount },
+    () => Object.fromEntries(RANDOM_ROUTE_POOL_08.map(id => [id, 0]))
+  );
+
+  const orderedPlayers = players
+    .slice()
+    .sort((a, b) => {
+      const ak = `${String(a.agencyId || "")}:${String(a.agentCode || a.id || "")}`;
+      const bk = `${String(b.agencyId || "")}:${String(b.agentCode || b.id || "")}`;
+      return ak.localeCompare(bk, undefined, { numeric: true });
+    });
+
+  // 0.8.2 : on ne remplit plus les parcours joueur par joueur.
+  // On construit une matrice "agents x étapes" : chaque colonne est répartie
+  // équitablement entre M03–M09. Tant qu'il y a <= 7 agents, deux agents
+  // n'ont donc jamais la même mission au même rang.
+  const missionRandom = mulberry3208_(hashString08_(`${sessionId}|missions|route082`));
+  const playerRandom = mulberry3208_(hashString08_(`${sessionId}|players|route082`));
+  const missionOrder = shuffle08_(RANDOM_ROUTE_POOL_08, missionRandom);
+  const playerOrder = shuffle08_(orderedPlayers, playerRandom);
+
+  // 7 est premier : tout pas de 1 à 6 visite les 7 missions sans doublon.
+  const step = poolSize > 1
+    ? 1 + Math.floor(missionRandom() * (poolSize - 1))
+    : 1;
+
+  const rankById = new Map();
+  playerOrder.forEach((player, rank) => rankById.set(player.id, rank));
+
+  const routes = orderedPlayers.map((player, fallbackIndex) => {
+    const rank = rankById.has(player.id) ? rankById.get(player.id) : fallbackIndex;
+    const randomOrder = [];
+
+    for (let slot = 0; slot < randomMissionCount; slot += 1) {
+      const missionIndex = (rank + slot * step) % poolSize;
+      const pick = missionOrder[missionIndex];
+      randomOrder.push(pick);
+      usage[pick] += 1;
+      slotUsage[slot][pick] += 1;
+    }
+
+    return {
+      id: player.id,
+      ref: player.ref,
+      agentCode: player.agentCode || player.id,
+      agencyId: player.agencyId || "",
+      randomMissionIds: randomOrder,
+      missionRoute: [RANDOM_ROUTE_FIXED_FIRST_08, ...randomOrder]
+    };
+  });
+
+  return { routes, usage, slotUsage, randomMissionCount, missionOrder, step };
+}
+
+function tokenCandidates08_(playerId, data) {
+  return [
+    playerId,
+    data && data.token,
+    data && data.agentToken,
+    data && data.agent_token,
+    data && data.qrToken,
+    data && data.qr_token
+  ]
+    .filter(Boolean)
+    .map(value => normalizeToken(value));
+}
+
+function uidCandidates08_(data) {
+  return [
+    data && data.claimedByUid,
+    data && data.claimedUid,
+    data && data.ownerUid,
+    data && data.userUid,
+    data && data.uid,
+    data && data.claimedBy,
+    data && data.authUid
+  ]
+    .filter(Boolean)
+    .map(value => String(value));
+}
+
+async function activeSession08_() {
+  const runtimeSnap = await db.collection("runtime").doc("active").get();
+  if (!runtimeSnap.exists || !runtimeSnap.data().sessionId) {
+    throw new HttpsError("failed-precondition", "Aucune partie active.");
+  }
+  const runtime = runtimeSnap.data();
+  return {
+    runtime,
+    sessionId: runtime.sessionId,
+    sessionRef: db.collection("sessions").doc(runtime.sessionId)
+  };
+}
+
+async function resolveActivePlayer08_(request, token) {
+  const active = await activeSession08_();
+  const playersSnap = await active.sessionRef.collection("players").get();
+  const wantedToken = token ? normalizeToken(token) : "";
+  const wantedUid = request && request.auth && request.auth.uid ? String(request.auth.uid) : "";
+
+  let matched = null;
+  playersSnap.forEach(doc => {
+    if (matched) return;
+    const data = doc.data() || {};
+    const tokenMatch = wantedToken && tokenCandidates08_(doc.id, data).includes(wantedToken);
+    const uidMatch = wantedUid && uidCandidates08_(data).includes(wantedUid);
+    if (tokenMatch || uidMatch) {
+      matched = { id: doc.id, ref: doc.ref, data };
+    }
+  });
+
+  return { ...active, player: matched };
+}
+
+async function assertMissionRoute08_(request, token, missionId) {
+  const normalizedMission = normalizeMission08_(missionId);
+  if (!normalizedMission) return;
+
+  if (
+    RANDOM_ROUTE_COLLECTIVE_08.includes(normalizedMission) ||
+    normalizedMission === RANDOM_ROUTE_FIXED_FIRST_08
+  ) {
+    return;
+  }
+
+  const resolved = await resolveActivePlayer08_(request, token);
+  if (!resolved.player) return; // compatibilité avec les anciennes sessions / anciens claims
+
+  const route = Array.isArray(resolved.player.data.missionRoute08)
+    ? resolved.player.data.missionRoute08.map(normalizeMission08_)
+    : null;
+
+  if (!route || route.length === 0) return;
+
+  if (!route.includes(normalizedMission)) {
+    throw new HttpsError(
+      "failed-precondition",
+      `La mission ${normalizedMission} ne fait pas partie de votre parcours de cette partie.`
+    );
+  }
+}
+
+exports.assignRandomMissionRoutes08 = onCall(async request => {
+  requireOrganizer(request);
+
+  const active = await activeSession08_();
+  const playersSnap = await active.sessionRef.collection("players").get();
+
+  if (playersSnap.empty) {
+    throw new HttpsError("failed-precondition", "Aucun joueur n'est préparé dans cette session.");
+  }
+
+  const players = playersSnap.docs.map(doc => {
+    const data = doc.data() || {};
+    return {
+      id: doc.id,
+      ref: doc.ref,
+      agentCode: data.agentCode || data.agent_code || doc.id,
+      agencyId: data.agencyId || data.agency_id || ""
+    };
+  });
+
+  const plan = buildBalancedMissionRoutes08_(
+    players,
+    request.data && request.data.randomMissionCount,
+    active.sessionId
+  );
+
+  const batch = db.batch();
+  plan.routes.forEach(route => {
+    batch.set(route.ref, {
+      routeVersion: RANDOM_ROUTE_BUILD_08,
+      randomMissionCount08: plan.randomMissionCount,
+      randomMissionIds08: route.randomMissionIds,
+      missionRoute08: route.missionRoute,
+      routeAssignedAt08: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+
+  const routeSettings = {
+    routeVersion: RANDOM_ROUTE_BUILD_08,
+    randomMissionCount08: plan.randomMissionCount,
+    randomMissionPool08: RANDOM_ROUTE_POOL_08.slice(),
+    fixedFirstMission08: RANDOM_ROUTE_FIXED_FIRST_08,
+    personalFinalState081: RANDOM_ROUTE_FINAL_STATE_081,
+    collectiveMissionIds08: RANDOM_ROUTE_COLLECTIVE_08.slice(),
+    missionDistribution08: plan.usage,
+    missionSlotDistribution082: plan.slotUsage,
+    routeStep082: plan.step,
+    routesAssignedAt08: FieldValue.serverTimestamp()
+  };
+
+  batch.set(active.sessionRef, routeSettings, { merge: true });
+  batch.set(db.collection("runtime").doc("active"), routeSettings, { merge: true });
+  await batch.commit();
+
+  return {
+    ok: true,
+    build: RANDOM_ROUTE_BUILD_08,
+    sessionId: active.sessionId,
+    playerCount: plan.routes.length,
+    randomMissionCount: plan.randomMissionCount,
+    missionCounts: plan.usage,
+    slotMissionCounts: plan.slotUsage,
+    routeStep: plan.step,
+    routes: plan.routes.map(route => ({
+      agentCode: route.agentCode,
+      agencyId: route.agencyId,
+      randomMissionIds: route.randomMissionIds,
+      missionRoute: route.missionRoute
+    }))
+  };
+});
+
+exports.getMyMissionRoute08 = onCall(async request => {
+  requireAuth(request);
+  const token = normalizeToken(request.data && request.data.token);
+  const resolved = await resolveActivePlayer08_(request, token);
+
+  if (!resolved.player) {
+    throw new HttpsError("not-found", "Impossible de retrouver votre parcours dans la partie active.");
+  }
+
+  const data = resolved.player.data || {};
+  const route = Array.isArray(data.missionRoute08) ? data.missionRoute08 : [];
+
+  const normalizedPlayer08 = normalizePlayerMissions(data);
+  const missionStates08 =
+    normalizedPlayer08 && normalizedPlayer08.missions
+      ? normalizedPlayer08.missions
+      : {};
+
+  const personalRouteComplete08 =
+    route.length > 0 &&
+    route.every(id => {
+      const state =
+        missionStates08[normalizeMission08_(id)] || {};
+
+      return String(state.status || "")
+        .trim()
+        .toUpperCase() === "COMPLETE";
+    });
+
+  return {
+    ok: true,
+    build: RANDOM_ROUTE_BUILD_08,
+    sessionId: resolved.sessionId,
+    agentCode: data.agentCode || data.agent_code || resolved.player.id,
+    randomMissionCount: Number(data.randomMissionCount08 || 0),
+    randomMissionIds: Array.isArray(data.randomMissionIds08) ? data.randomMissionIds08 : [],
+    route,
+    finalState: personalRouteComplete08
+      ? RANDOM_ROUTE_FINAL_STATE_081
+      : null
+  };
+});
+// === BUILD 0.8 RANDOM ROUTES END ===

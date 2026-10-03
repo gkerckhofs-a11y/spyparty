@@ -1,0 +1,582 @@
+"use strict";
+
+const AGENCIES = ["SIS", "CIA", "KGB", "SDECE"];
+const COLORS = {
+  SIS: "#E2C46D",
+  CIA: "#7FC6F2",
+  KGB: "#F07872",
+  SDECE: "#A8C993"
+};
+
+const app = document.getElementById("app");
+const auth = firebase.auth();
+const db = firebase.firestore();
+const fx = firebase.functions();
+
+const qs = new URLSearchParams(location.search);
+const organizerMode = qs.get("organizer") === "1" || qs.get("org") === "1";
+const tokenFromUrl = qs.get("t");
+const locationFromUrl = qs.get("loc");
+
+const call = name => fx.httpsCallable(name);
+
+function esc(value) {
+  return String(value == null ? "" : value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function setAccent(color) {
+  document.documentElement.style.setProperty("--accent", color || COLORS.SIS);
+}
+
+function errorText(error) {
+  return error && error.message
+    ? error.message.replace(/^FirebaseError:\s*/i, "")
+    : "Une erreur est survenue.";
+}
+
+function renderLoading(text = "Initialisation du terminal…") {
+  app.innerHTML = `
+    <section class="loading">
+      <div class="eyebrow">SPY PARTY // 1964</div>
+      <h1>${esc(text)}</h1>
+    </section>
+  `;
+}
+
+async function signInPlayer() {
+  if (!auth.currentUser) {
+    await auth.signInAnonymously();
+  }
+}
+
+async function activeSession() {
+  const snap = await db.collection("runtime").doc("active").get();
+  return snap.exists ? snap.data() : null;
+}
+
+function distributionHtml(distribution = {}) {
+  return `
+    <div class="distribution">
+      ${AGENCIES.map(id => `
+        <div class="agency-box" style="--agency:${COLORS[id]}">
+          <strong>${id}</strong>
+          <span>${Number(distribution[id] || 0)} agents</span>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function scoresHtml(scores) {
+  const list = AGENCIES.map(id => scores[id] || { agencyId: id, score: 0 });
+  const max = Math.max(1, ...list.map(row => Number(row.score || 0)));
+
+  return `
+    <div class="scores">
+      ${list.map(row => {
+        const id = row.agencyId;
+        const total = Number(row.score || 0);
+        const width = total > 0 ? Math.max(4, Math.round(total / max * 100)) : 0;
+
+        return `
+          <div class="score-row">
+            <div class="score-top">
+              <div class="score-name" style="color:${COLORS[id]}">${id}</div>
+              <div class="muted">RAPPORT DE FORCE</div>
+              <div class="score-value">${total} PTS</div>
+            </div>
+            <div class="score-track">
+              <div class="score-fill" style="width:${width}%;background:${COLORS[id]}"></div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+async function runOrganizer() {
+  setAccent(COLORS.SIS);
+
+  const user = auth.currentUser;
+
+  if (!user || user.isAnonymous) {
+    return renderOrganizerLogin();
+  }
+
+  const token =
+    await user.getIdTokenResult(true);
+
+  if (
+    token.claims.organizer !== true
+  ) {
+    return renderOrganizerLogin(
+      `Compte Google ${user.email || ""} connecté, mais pas encore autorisé comme organisateur.`
+    );
+  }
+
+  renderOrganizerDashboard();
+}
+
+function renderOrganizerLogin(message = "") {
+  const currentUser =
+    auth.currentUser &&
+    !auth.currentUser.isAnonymous
+      ? auth.currentUser
+      : null;
+
+  app.innerHTML = `
+    <div class="shell">
+      <div class="wrap" style="max-width:520px">
+        <section class="hero">
+          <div class="eyebrow">
+            SPY PARTY // CONTROL ROOM
+          </div>
+
+          <h1>
+            Interface organisateur
+          </h1>
+
+          <p class="muted">
+            Authentification sécurisée avec votre compte Google.
+          </p>
+        </section>
+
+        <section class="card">
+
+          ${
+            currentUser
+              ? `
+                <div class="notice">
+                  Compte connecté :
+                  <strong>${esc(currentUser.email || "")}</strong>
+                </div>
+              `
+              : ""
+          }
+
+          <button
+            id="loginGoogle"
+            class="button primary"
+            style="width:100%;margin-top:10px"
+          >
+            SE CONNECTER AVEC GOOGLE
+          </button>
+
+          ${
+            message
+              ? `
+                <div class="notice error">
+                  ${esc(message)}
+                </div>
+              `
+              : ""
+          }
+
+          <p class="muted">
+            Firebase Control Room
+          </p>
+
+        </section>
+      </div>
+    </div>
+  `;
+
+  document.getElementById(
+    "loginGoogle"
+  ).onclick = async () => {
+
+    renderLoading(
+      "Connexion Google…"
+    );
+
+    try {
+
+      if (
+        auth.currentUser &&
+        !auth.currentUser.isAnonymous
+      ) {
+        await auth.signOut();
+      }
+
+      const provider =
+        new firebase.auth.GoogleAuthProvider();
+
+      provider.setCustomParameters({
+        prompt: "select_account"
+      });
+
+      await auth.signInWithPopup(
+        provider
+      );
+
+      await runOrganizer();
+
+    } catch (error) {
+
+      renderOrganizerLogin(
+        errorText(error)
+      );
+    }
+  };
+}
+
+let unsubOrganizer = [];
+
+function stopOrganizerListeners() {
+  unsubOrganizer.forEach(fn => {
+    try { fn(); } catch (_) {}
+  });
+  unsubOrganizer = [];
+}
+
+function renderOrganizerDashboard() {
+  stopOrganizerListeners();
+
+  app.innerHTML = `
+    <div class="shell">
+      <div class="wrap">
+        <header class="org-top hero">
+          <div>
+            <div class="eyebrow">SPY PARTY // FIREBASE CONTROL ROOM</div>
+            <h1>Interface organisateur</h1>
+            <div id="sessionBadges" class="badges"></div>
+          </div>
+          <div class="org-actions">
+            <button id="logout" class="button">Verrouiller</button>
+          </div>
+        </header>
+
+        <div class="grid two">
+          <section class="card">
+            <div class="eyebrow">Nouvelle partie</div>
+            <h2 style="margin-top:6px">Paramétrer la session</h2>
+            <p class="muted">12 à 120 joueurs. Les cartes sont sélectionnées dans l'ordre stable de chaque agence.</p>
+            <input id="count" class="input" type="number" min="12" max="120" value="40">
+            <div id="preview">${distributionHtml({SIS:10,CIA:10,KGB:10,SDECE:10})}</div>
+            <button id="create" class="button primary" style="width:100%;margin-top:12px">Créer / relancer une partie</button>
+          </section>
+
+          <section class="card">
+            <div class="eyebrow">Session active</div>
+            <h2 style="margin-top:6px">État de la partie</h2>
+            <div id="sessionState" class="muted" style="margin-top:12px">Aucune session.</div>
+            <button id="start" class="button primary" style="width:100%;margin-top:12px" disabled>Lancer le top départ</button>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="eyebrow">Résultats live</div>
+          <h2 style="margin-top:6px">Rapport de force</h2>
+          <div id="scores" style="margin-top:14px">${scoresHtml({})}</div>
+        </section>
+
+        <section class="card">
+          <div class="eyebrow">Préparation matérielle</div>
+          <h2 style="margin-top:6px">Cartes à distribuer</h2>
+          <div id="cards" class="cards-list" style="margin-top:12px">Aucune session.</div>
+        </section>
+
+        <section id="orgMessage"></section>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("logout").onclick = async () => {
+    stopOrganizerListeners();
+    await auth.signOut();
+    renderOrganizerLogin();
+  };
+
+  const countInput = document.getElementById("count");
+
+  function localPreview() {
+    const count = Number(countInput.value || 0);
+    const base = Math.floor(count / 4);
+    const remainder = count % 4;
+    const distribution = {};
+    AGENCIES.forEach((id, index) => {
+      distribution[id] = base + (index < remainder ? 1 : 0);
+    });
+    document.getElementById("preview").innerHTML = distributionHtml(distribution);
+  }
+
+  countInput.oninput = localPreview;
+
+  document.getElementById("create").onclick = async () => {
+    const count = Number(countInput.value);
+    if (!Number.isInteger(count) || count < 12 || count > 120) return;
+
+    if (!confirm(`Créer une nouvelle partie pour ${count} joueurs ?\n\nLa session actuelle restera dans l'historique, mais ne sera plus active.`)) {
+      return;
+    }
+
+    try {
+      const result = await call("createSession")({ playerCount: count });
+      document.getElementById("orgMessage").innerHTML =
+        `<div class="notice">Session ${esc(result.data.sessionId)} créée pour ${count} joueurs.</div>`;
+    } catch (error) {
+      document.getElementById("orgMessage").innerHTML =
+        `<div class="notice error">${esc(errorText(error))}</div>`;
+    }
+  };
+
+  document.getElementById("start").onclick = async () => {
+    if (!confirm("Lancer le top départ maintenant ?")) return;
+
+    try {
+      await call("startSession")({});
+    } catch (error) {
+      document.getElementById("orgMessage").innerHTML =
+        `<div class="notice error">${esc(errorText(error))}</div>`;
+    }
+  };
+
+  const runtimeUnsub = db.collection("runtime").doc("active")
+    .onSnapshot(async snap => {
+      if (!snap.exists) {
+        document.getElementById("sessionBadges").innerHTML =
+          `<span class="badge">Aucune session</span>`;
+        return;
+      }
+
+      const runtime = snap.data();
+      document.getElementById("sessionBadges").innerHTML = `
+        <span class="badge ${runtime.status === "RUNNING" ? "live" : ""}">${esc(runtime.status)}</span>
+        <span class="badge">${Number(runtime.playerCount || 0)} joueurs</span>
+        <span class="badge">${esc(runtime.sessionId)}</span>
+      `;
+
+      document.getElementById("start").disabled = runtime.status === "RUNNING";
+      document.getElementById("sessionState").innerHTML =
+        `${distributionHtml(runtime.distribution)}<p class="muted">Session : <strong>${esc(runtime.sessionId)}</strong></p>`;
+
+      attachOrganizerSession(runtime.sessionId);
+    });
+
+  unsubOrganizer.push(runtimeUnsub);
+}
+
+let currentOrgSessionId = null;
+let currentOrgSessionUnsubs = [];
+
+function attachOrganizerSession(sessionId) {
+  if (currentOrgSessionId === sessionId) return;
+
+  currentOrgSessionUnsubs.forEach(fn => {
+    try { fn(); } catch (_) {}
+  });
+  currentOrgSessionUnsubs = [];
+  currentOrgSessionId = sessionId;
+
+  const scoreMap = {};
+
+  const scoresUnsub = db.collection("sessions").doc(sessionId)
+    .collection("scores")
+    .onSnapshot(snap => {
+      snap.forEach(doc => {
+        scoreMap[doc.id] = doc.data();
+      });
+      document.getElementById("scores").innerHTML = scoresHtml(scoreMap);
+    });
+
+  const playersUnsub = db.collection("sessions").doc(sessionId)
+    .collection("players")
+    .onSnapshot(snap => {
+      const byAgency = {};
+      AGENCIES.forEach(id => byAgency[id] = []);
+
+      snap.forEach(doc => {
+        const row = doc.data();
+        if (byAgency[row.agencyId]) byAgency[row.agencyId].push(row.agentCode);
+      });
+
+      AGENCIES.forEach(id => byAgency[id].sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true})));
+
+      document.getElementById("cards").innerHTML = AGENCIES.map(id => `
+        <div><strong style="color:${COLORS[id]}">${id}</strong> · ${byAgency[id].map(esc).join(" · ") || "—"}</div>
+      `).join("");
+    });
+
+  currentOrgSessionUnsubs.push(scoresUnsub, playersUnsub);
+}
+
+async function runPlayer() {
+  await signInPlayer();
+
+  let token = tokenFromUrl || localStorage.getItem("SPY_AGENT_TOKEN") || "";
+
+  if (tokenFromUrl) {
+    localStorage.setItem("SPY_AGENT_TOKEN", tokenFromUrl);
+    token = tokenFromUrl;
+  }
+
+  if (!token) {
+    renderNoAgent();
+    return;
+  }
+
+  renderLoading("Authentification de la carte agent…");
+
+  try {
+    const result = await call("claimAgent")({ token });
+    const { sessionId, playerId, player } = result.data;
+
+    localStorage.setItem("SPY_SESSION_ID", sessionId);
+    localStorage.setItem("SPY_PLAYER_ID", playerId);
+    localStorage.setItem("SPY_AGENT_TOKEN", token);
+
+    if (locationFromUrl) {
+      await renderLocation(sessionId, playerId, player, locationFromUrl);
+    } else {
+      renderPlayerTerminal(sessionId, playerId, player);
+    }
+  } catch (error) {
+    renderPlayerError(errorText(error));
+  }
+}
+
+function renderNoAgent() {
+  setAccent(COLORS.SIS);
+  app.innerHTML = `
+    <div class="shell">
+      <div class="wrap" style="max-width:620px">
+        <section class="hero">
+          <div class="eyebrow">SPY PARTY // TERMINAL</div>
+          <h1>Agent non identifié</h1>
+        </section>
+        <section class="card">
+          <p class="muted">Scannez d'abord votre carte agent. Le terminal mémorisera ensuite votre identité sur cet appareil.</p>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlayerError(message) {
+  app.innerHTML = `
+    <div class="shell">
+      <div class="wrap" style="max-width:620px">
+        <section class="hero">
+          <div class="eyebrow">SPY PARTY // TERMINAL</div>
+          <h1>Accès refusé</h1>
+        </section>
+        <section class="card">
+          <div class="notice error">${esc(message)}</div>
+          <p class="muted">Si cette carte a été activée sur un autre téléphone, l'organisateur pourra la libérer dans une prochaine étape de migration.</p>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
+  setAccent(initialPlayer.agencyColor || COLORS[initialPlayer.agencyId]);
+
+  app.innerHTML = `
+    <div class="shell">
+      <div class="wrap">
+        <section class="hero">
+          <div class="eyebrow">AGENCE</div>
+          <h1>${esc(initialPlayer.agencyId)}</h1>
+          <div class="agent-code">AGENT ${esc(initialPlayer.agentCode)}</div>
+          <div class="badges">
+            <span class="badge">Session ${esc(sessionId)}</span>
+            <span class="badge">Firebase live</span>
+          </div>
+        </section>
+
+        <div class="grid two">
+          <section class="card">
+            <div class="eyebrow">Votre score</div>
+            <div id="myScore" class="secret-value">${Number(initialPlayer.score || 0)}</div>
+          </section>
+
+          <section class="card secret">
+            <div class="eyebrow">Votre renseignement confidentiel</div>
+            <div class="secret-value">${esc(initialPlayer.secretIntelValue)}</div>
+            <p class="muted">N'en révélez la valeur qu'au moment opportun.</p>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="eyebrow">Données interceptées</div>
+          <h2 style="margin-top:6px">Rapport de force</h2>
+          <div id="playerScores" style="margin-top:14px">${scoresHtml({})}</div>
+        </section>
+
+        <section class="card">
+          <div class="eyebrow">Migration Firebase V0.1</div>
+          <p class="muted">Identité, session, renseignement et scores live sont déjà sur Firebase. Le moteur complet M01–M12 sera branché dans l'étape suivante.</p>
+        </section>
+      </div>
+    </div>
+  `;
+
+  const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
+
+  playerRef.onSnapshot(snap => {
+    if (!snap.exists) return;
+    const row = snap.data();
+    document.getElementById("myScore").textContent = Number(row.score || 0);
+  });
+
+  const scoreMap = {};
+  db.collection("sessions").doc(sessionId).collection("scores").onSnapshot(snap => {
+    snap.forEach(doc => scoreMap[doc.id] = doc.data());
+    document.getElementById("playerScores").innerHTML = scoresHtml(scoreMap);
+  });
+}
+
+async function renderLocation(sessionId, playerId, player, locationId) {
+  setAccent(player.agencyColor || COLORS[player.agencyId]);
+  renderLoading(`Connexion au point ${locationId}…`);
+
+  try {
+    const result = await call("scanLocation")({
+      sessionId,
+      playerId,
+      locationId
+    });
+
+    const loc = result.data.location || {};
+
+    app.innerHTML = `
+      <div class="shell">
+        <div class="wrap" style="max-width:700px">
+          <section class="hero">
+            <div class="eyebrow">POINT DE TERRAIN // ${esc(locationId)}</div>
+            <h1>${esc(loc.name || locationId)}</h1>
+            <div class="badges">
+              <span class="badge">${esc(player.agencyId)} · ${esc(player.agentCode)}</span>
+              <span class="badge live">SCAN ENREGISTRÉ</span>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Point identifié</h2>
+            <p class="muted">Le scan est enregistré dans Firestore. La résolution des missions liées à ce lieu sera branchée lors de la migration du moteur M01–M12.</p>
+          </section>
+        </div>
+      </div>
+    `;
+  } catch (error) {
+    renderPlayerError(errorText(error));
+  }
+}
+
+auth.onAuthStateChanged(async () => {
+  try {
+    if (organizerMode) {
+      await runOrganizer();
+    } else {
+      await runPlayer();
+    }
+  } catch (error) {
+    renderPlayerError(errorText(error));
+  }
+});

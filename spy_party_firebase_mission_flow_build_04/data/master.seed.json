@@ -1,0 +1,2333 @@
+{
+  "meta": {
+    "schemaVersion": "0.1",
+    "source": "Spy Party Apps Script BUILD 4.2 + canonical project decisions",
+    "note": "Use the legacy exporter + converter before production to preserve exact current Sheet texts and mission parameters."
+  },
+  "config": {
+    "agencyOrder": [
+      "SIS",
+      "CIA",
+      "KGB",
+      "SDECE"
+    ],
+    "minPlayers": 12,
+    "maxPlayers": 120,
+    "maxActivePersonalMissions": 3,
+    "productName": "Spy Party",
+    "era": "1964"
+  },
+  "agencies": [
+    {
+      "id": "SIS",
+      "name": "SIS",
+      "color": "#E2C46D",
+      "sortOrder": 1
+    },
+    {
+      "id": "CIA",
+      "name": "CIA",
+      "color": "#7FC6F2",
+      "sortOrder": 2
+    },
+    {
+      "id": "KGB",
+      "name": "KGB",
+      "color": "#F07872",
+      "sortOrder": 3
+    },
+    {
+      "id": "SDECE",
+      "name": "SDECE",
+      "color": "#A8C993",
+      "sortOrder": 4
+    }
+  ],
+  "agents": [
+    {
+      "id": "SIS-007",
+      "agencyId": "SIS",
+      "agentCode": "007",
+      "qrToken": "TOKEN-SIS-007",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "SIS-008",
+      "agencyId": "SIS",
+      "agentCode": "008",
+      "qrToken": "TOKEN-SIS-008",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "SIS-009",
+      "agencyId": "SIS",
+      "agentCode": "009",
+      "qrToken": "TOKEN-SIS-009",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "SIS-010",
+      "agencyId": "SIS",
+      "agentCode": "010",
+      "qrToken": "TOKEN-SIS-010",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "SIS-011",
+      "agencyId": "SIS",
+      "agentCode": "011",
+      "qrToken": "TOKEN-SIS-011",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "SIS-012",
+      "agencyId": "SIS",
+      "agentCode": "012",
+      "qrToken": "TOKEN-SIS-012",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "SIS-013",
+      "agencyId": "SIS",
+      "agentCode": "013",
+      "qrToken": "TOKEN-SIS-013",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "SIS-014",
+      "agencyId": "SIS",
+      "agentCode": "014",
+      "qrToken": "TOKEN-SIS-014",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "SIS-015",
+      "agencyId": "SIS",
+      "agentCode": "015",
+      "qrToken": "TOKEN-SIS-015",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "SIS-016",
+      "agencyId": "SIS",
+      "agentCode": "016",
+      "qrToken": "TOKEN-SIS-016",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "SIS-017",
+      "agencyId": "SIS",
+      "agentCode": "017",
+      "qrToken": "TOKEN-SIS-017",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "SIS-018",
+      "agencyId": "SIS",
+      "agentCode": "018",
+      "qrToken": "TOKEN-SIS-018",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "SIS-019",
+      "agencyId": "SIS",
+      "agentCode": "019",
+      "qrToken": "TOKEN-SIS-019",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "SIS-020",
+      "agencyId": "SIS",
+      "agentCode": "020",
+      "qrToken": "TOKEN-SIS-020",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "SIS-021",
+      "agencyId": "SIS",
+      "agentCode": "021",
+      "qrToken": "TOKEN-SIS-021",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "SIS-022",
+      "agencyId": "SIS",
+      "agentCode": "022",
+      "qrToken": "TOKEN-SIS-022",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "SIS-023",
+      "agencyId": "SIS",
+      "agentCode": "023",
+      "qrToken": "TOKEN-SIS-023",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "SIS-024",
+      "agencyId": "SIS",
+      "agentCode": "024",
+      "qrToken": "TOKEN-SIS-024",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "SIS-025",
+      "agencyId": "SIS",
+      "agentCode": "025",
+      "qrToken": "TOKEN-SIS-025",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "SIS-026",
+      "agencyId": "SIS",
+      "agentCode": "026",
+      "qrToken": "TOKEN-SIS-026",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "SIS-027",
+      "agencyId": "SIS",
+      "agentCode": "027",
+      "qrToken": "TOKEN-SIS-027",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "SIS-028",
+      "agencyId": "SIS",
+      "agentCode": "028",
+      "qrToken": "TOKEN-SIS-028",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "SIS-029",
+      "agencyId": "SIS",
+      "agentCode": "029",
+      "qrToken": "TOKEN-SIS-029",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "SIS-030",
+      "agencyId": "SIS",
+      "agentCode": "030",
+      "qrToken": "TOKEN-SIS-030",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "SIS-031",
+      "agencyId": "SIS",
+      "agentCode": "031",
+      "qrToken": "TOKEN-SIS-031",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "SIS-032",
+      "agencyId": "SIS",
+      "agentCode": "032",
+      "qrToken": "TOKEN-SIS-032",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "SIS-033",
+      "agencyId": "SIS",
+      "agentCode": "033",
+      "qrToken": "TOKEN-SIS-033",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "SIS-034",
+      "agencyId": "SIS",
+      "agentCode": "034",
+      "qrToken": "TOKEN-SIS-034",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "SIS-035",
+      "agencyId": "SIS",
+      "agentCode": "035",
+      "qrToken": "TOKEN-SIS-035",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "SIS-036",
+      "agencyId": "SIS",
+      "agentCode": "036",
+      "qrToken": "TOKEN-SIS-036",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C01",
+      "agencyId": "CIA",
+      "agentCode": "C01",
+      "qrToken": "TOKEN-CIA-C01",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C02",
+      "agencyId": "CIA",
+      "agentCode": "C02",
+      "qrToken": "TOKEN-CIA-C02",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C03",
+      "agencyId": "CIA",
+      "agentCode": "C03",
+      "qrToken": "TOKEN-CIA-C03",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C04",
+      "agencyId": "CIA",
+      "agentCode": "C04",
+      "qrToken": "TOKEN-CIA-C04",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C05",
+      "agencyId": "CIA",
+      "agentCode": "C05",
+      "qrToken": "TOKEN-CIA-C05",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C06",
+      "agencyId": "CIA",
+      "agentCode": "C06",
+      "qrToken": "TOKEN-CIA-C06",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C07",
+      "agencyId": "CIA",
+      "agentCode": "C07",
+      "qrToken": "TOKEN-CIA-C07",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C08",
+      "agencyId": "CIA",
+      "agentCode": "C08",
+      "qrToken": "TOKEN-CIA-C08",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C09",
+      "agencyId": "CIA",
+      "agentCode": "C09",
+      "qrToken": "TOKEN-CIA-C09",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C10",
+      "agencyId": "CIA",
+      "agentCode": "C10",
+      "qrToken": "TOKEN-CIA-C10",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C11",
+      "agencyId": "CIA",
+      "agentCode": "C11",
+      "qrToken": "TOKEN-CIA-C11",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C12",
+      "agencyId": "CIA",
+      "agentCode": "C12",
+      "qrToken": "TOKEN-CIA-C12",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C13",
+      "agencyId": "CIA",
+      "agentCode": "C13",
+      "qrToken": "TOKEN-CIA-C13",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C14",
+      "agencyId": "CIA",
+      "agentCode": "C14",
+      "qrToken": "TOKEN-CIA-C14",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C15",
+      "agencyId": "CIA",
+      "agentCode": "C15",
+      "qrToken": "TOKEN-CIA-C15",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C16",
+      "agencyId": "CIA",
+      "agentCode": "C16",
+      "qrToken": "TOKEN-CIA-C16",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C17",
+      "agencyId": "CIA",
+      "agentCode": "C17",
+      "qrToken": "TOKEN-CIA-C17",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C18",
+      "agencyId": "CIA",
+      "agentCode": "C18",
+      "qrToken": "TOKEN-CIA-C18",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C19",
+      "agencyId": "CIA",
+      "agentCode": "C19",
+      "qrToken": "TOKEN-CIA-C19",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C20",
+      "agencyId": "CIA",
+      "agentCode": "C20",
+      "qrToken": "TOKEN-CIA-C20",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C21",
+      "agencyId": "CIA",
+      "agentCode": "C21",
+      "qrToken": "TOKEN-CIA-C21",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C22",
+      "agencyId": "CIA",
+      "agentCode": "C22",
+      "qrToken": "TOKEN-CIA-C22",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C23",
+      "agencyId": "CIA",
+      "agentCode": "C23",
+      "qrToken": "TOKEN-CIA-C23",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C24",
+      "agencyId": "CIA",
+      "agentCode": "C24",
+      "qrToken": "TOKEN-CIA-C24",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C25",
+      "agencyId": "CIA",
+      "agentCode": "C25",
+      "qrToken": "TOKEN-CIA-C25",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C26",
+      "agencyId": "CIA",
+      "agentCode": "C26",
+      "qrToken": "TOKEN-CIA-C26",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C27",
+      "agencyId": "CIA",
+      "agentCode": "C27",
+      "qrToken": "TOKEN-CIA-C27",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C28",
+      "agencyId": "CIA",
+      "agentCode": "C28",
+      "qrToken": "TOKEN-CIA-C28",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C29",
+      "agencyId": "CIA",
+      "agentCode": "C29",
+      "qrToken": "TOKEN-CIA-C29",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "CIA-C30",
+      "agencyId": "CIA",
+      "agentCode": "C30",
+      "qrToken": "TOKEN-CIA-C30",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K01",
+      "agencyId": "KGB",
+      "agentCode": "K01",
+      "qrToken": "TOKEN-KGB-K01",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K02",
+      "agencyId": "KGB",
+      "agentCode": "K02",
+      "qrToken": "TOKEN-KGB-K02",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K03",
+      "agencyId": "KGB",
+      "agentCode": "K03",
+      "qrToken": "TOKEN-KGB-K03",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K04",
+      "agencyId": "KGB",
+      "agentCode": "K04",
+      "qrToken": "TOKEN-KGB-K04",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K05",
+      "agencyId": "KGB",
+      "agentCode": "K05",
+      "qrToken": "TOKEN-KGB-K05",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K06",
+      "agencyId": "KGB",
+      "agentCode": "K06",
+      "qrToken": "TOKEN-KGB-K06",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K07",
+      "agencyId": "KGB",
+      "agentCode": "K07",
+      "qrToken": "TOKEN-KGB-K07",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K08",
+      "agencyId": "KGB",
+      "agentCode": "K08",
+      "qrToken": "TOKEN-KGB-K08",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K09",
+      "agencyId": "KGB",
+      "agentCode": "K09",
+      "qrToken": "TOKEN-KGB-K09",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K10",
+      "agencyId": "KGB",
+      "agentCode": "K10",
+      "qrToken": "TOKEN-KGB-K10",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K11",
+      "agencyId": "KGB",
+      "agentCode": "K11",
+      "qrToken": "TOKEN-KGB-K11",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K12",
+      "agencyId": "KGB",
+      "agentCode": "K12",
+      "qrToken": "TOKEN-KGB-K12",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K13",
+      "agencyId": "KGB",
+      "agentCode": "K13",
+      "qrToken": "TOKEN-KGB-K13",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K14",
+      "agencyId": "KGB",
+      "agentCode": "K14",
+      "qrToken": "TOKEN-KGB-K14",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K15",
+      "agencyId": "KGB",
+      "agentCode": "K15",
+      "qrToken": "TOKEN-KGB-K15",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K16",
+      "agencyId": "KGB",
+      "agentCode": "K16",
+      "qrToken": "TOKEN-KGB-K16",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K17",
+      "agencyId": "KGB",
+      "agentCode": "K17",
+      "qrToken": "TOKEN-KGB-K17",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K18",
+      "agencyId": "KGB",
+      "agentCode": "K18",
+      "qrToken": "TOKEN-KGB-K18",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K19",
+      "agencyId": "KGB",
+      "agentCode": "K19",
+      "qrToken": "TOKEN-KGB-K19",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K20",
+      "agencyId": "KGB",
+      "agentCode": "K20",
+      "qrToken": "TOKEN-KGB-K20",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K21",
+      "agencyId": "KGB",
+      "agentCode": "K21",
+      "qrToken": "TOKEN-KGB-K21",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K22",
+      "agencyId": "KGB",
+      "agentCode": "K22",
+      "qrToken": "TOKEN-KGB-K22",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K23",
+      "agencyId": "KGB",
+      "agentCode": "K23",
+      "qrToken": "TOKEN-KGB-K23",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K24",
+      "agencyId": "KGB",
+      "agentCode": "K24",
+      "qrToken": "TOKEN-KGB-K24",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K25",
+      "agencyId": "KGB",
+      "agentCode": "K25",
+      "qrToken": "TOKEN-KGB-K25",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K26",
+      "agencyId": "KGB",
+      "agentCode": "K26",
+      "qrToken": "TOKEN-KGB-K26",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K27",
+      "agencyId": "KGB",
+      "agentCode": "K27",
+      "qrToken": "TOKEN-KGB-K27",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K28",
+      "agencyId": "KGB",
+      "agentCode": "K28",
+      "qrToken": "TOKEN-KGB-K28",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K29",
+      "agencyId": "KGB",
+      "agentCode": "K29",
+      "qrToken": "TOKEN-KGB-K29",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "KGB-K30",
+      "agencyId": "KGB",
+      "agentCode": "K30",
+      "qrToken": "TOKEN-KGB-K30",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS117",
+      "agencyId": "SDECE",
+      "agentCode": "OSS117",
+      "qrToken": "TOKEN-SDECE-OSS117",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS118",
+      "agencyId": "SDECE",
+      "agentCode": "OSS118",
+      "qrToken": "TOKEN-SDECE-OSS118",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS119",
+      "agencyId": "SDECE",
+      "agentCode": "OSS119",
+      "qrToken": "TOKEN-SDECE-OSS119",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS120",
+      "agencyId": "SDECE",
+      "agentCode": "OSS120",
+      "qrToken": "TOKEN-SDECE-OSS120",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS121",
+      "agencyId": "SDECE",
+      "agentCode": "OSS121",
+      "qrToken": "TOKEN-SDECE-OSS121",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS122",
+      "agencyId": "SDECE",
+      "agentCode": "OSS122",
+      "qrToken": "TOKEN-SDECE-OSS122",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS123",
+      "agencyId": "SDECE",
+      "agentCode": "OSS123",
+      "qrToken": "TOKEN-SDECE-OSS123",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS124",
+      "agencyId": "SDECE",
+      "agentCode": "OSS124",
+      "qrToken": "TOKEN-SDECE-OSS124",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS125",
+      "agencyId": "SDECE",
+      "agentCode": "OSS125",
+      "qrToken": "TOKEN-SDECE-OSS125",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS126",
+      "agencyId": "SDECE",
+      "agentCode": "OSS126",
+      "qrToken": "TOKEN-SDECE-OSS126",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS127",
+      "agencyId": "SDECE",
+      "agentCode": "OSS127",
+      "qrToken": "TOKEN-SDECE-OSS127",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS128",
+      "agencyId": "SDECE",
+      "agentCode": "OSS128",
+      "qrToken": "TOKEN-SDECE-OSS128",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS129",
+      "agencyId": "SDECE",
+      "agentCode": "OSS129",
+      "qrToken": "TOKEN-SDECE-OSS129",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS130",
+      "agencyId": "SDECE",
+      "agentCode": "OSS130",
+      "qrToken": "TOKEN-SDECE-OSS130",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS131",
+      "agencyId": "SDECE",
+      "agentCode": "OSS131",
+      "qrToken": "TOKEN-SDECE-OSS131",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS132",
+      "agencyId": "SDECE",
+      "agentCode": "OSS132",
+      "qrToken": "TOKEN-SDECE-OSS132",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS133",
+      "agencyId": "SDECE",
+      "agentCode": "OSS133",
+      "qrToken": "TOKEN-SDECE-OSS133",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS134",
+      "agencyId": "SDECE",
+      "agentCode": "OSS134",
+      "qrToken": "TOKEN-SDECE-OSS134",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS135",
+      "agencyId": "SDECE",
+      "agentCode": "OSS135",
+      "qrToken": "TOKEN-SDECE-OSS135",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS136",
+      "agencyId": "SDECE",
+      "agentCode": "OSS136",
+      "qrToken": "TOKEN-SDECE-OSS136",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS137",
+      "agencyId": "SDECE",
+      "agentCode": "OSS137",
+      "qrToken": "TOKEN-SDECE-OSS137",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS138",
+      "agencyId": "SDECE",
+      "agentCode": "OSS138",
+      "qrToken": "TOKEN-SDECE-OSS138",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS139",
+      "agencyId": "SDECE",
+      "agentCode": "OSS139",
+      "qrToken": "TOKEN-SDECE-OSS139",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS140",
+      "agencyId": "SDECE",
+      "agentCode": "OSS140",
+      "qrToken": "TOKEN-SDECE-OSS140",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS141",
+      "agencyId": "SDECE",
+      "agentCode": "OSS141",
+      "qrToken": "TOKEN-SDECE-OSS141",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS142",
+      "agencyId": "SDECE",
+      "agentCode": "OSS142",
+      "qrToken": "TOKEN-SDECE-OSS142",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS143",
+      "agencyId": "SDECE",
+      "agentCode": "OSS143",
+      "qrToken": "TOKEN-SDECE-OSS143",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS144",
+      "agencyId": "SDECE",
+      "agentCode": "OSS144",
+      "qrToken": "TOKEN-SDECE-OSS144",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS145",
+      "agencyId": "SDECE",
+      "agentCode": "OSS145",
+      "qrToken": "TOKEN-SDECE-OSS145",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "SDECE-OSS146",
+      "agencyId": "SDECE",
+      "agentCode": "OSS146",
+      "qrToken": "TOKEN-SDECE-OSS146",
+      "sortOrder": 30,
+      "enabled": true
+    }
+  ],
+  "intelPool": [
+    {
+      "id": "PI001",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "PI002",
+      "intelValue": "VICTOR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "PI003",
+      "intelValue": "22:40",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "PI004",
+      "intelValue": "KINGFISHER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "PI005",
+      "intelValue": "WATERLOO",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "PI006",
+      "intelValue": "SILVER FOX",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "PI007",
+      "intelValue": "18",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "PI008",
+      "intelValue": "BLUE LANTERN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "PI009",
+      "intelValue": "HOTEL BRISTOL",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "PI010",
+      "intelValue": "NIGHT TRAIN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "PI011",
+      "intelValue": "WHITEHALL",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "PI012",
+      "intelValue": "23:20",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "PI013",
+      "intelValue": "BLACK TIE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "PI014",
+      "intelValue": "CEDAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "PI015",
+      "intelValue": "ROOM 214",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "PI016",
+      "intelValue": "RED FOLDER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "PI017",
+      "intelValue": "07:15",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "PI018",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "PI019",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "PI020",
+      "intelValue": "FOG",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "PI021",
+      "intelValue": "PICCADILLY",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "PI022",
+      "intelValue": "31",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "PI023",
+      "intelValue": "NORTHSTAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "PI024",
+      "intelValue": "BLUE UMBRELLA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "PI025",
+      "intelValue": "21:30",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "PI026",
+      "intelValue": "MAYFAIR",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SIS",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "PI027",
+      "intelValue": "GREYHOUND",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "PI028",
+      "intelValue": "VICTOR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "PI029",
+      "intelValue": "44",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SIS",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "PI030",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SIS",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "PI031",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "PI032",
+      "intelValue": "BELVEDERE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "PI033",
+      "intelValue": "MERCURY",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "PI034",
+      "intelValue": "17",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "PI035",
+      "intelValue": "EAGLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "PI036",
+      "intelValue": "POTOMAC",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "PI037",
+      "intelValue": "21:10",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "PI038",
+      "intelValue": "ROOM 312",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "PI039",
+      "intelValue": "BLUEBIRD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "PI040",
+      "intelValue": "VIENNA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "PI041",
+      "intelValue": "RED FILE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "PI042",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "PI043",
+      "intelValue": "CAPITOL",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "PI044",
+      "intelValue": "HAWK",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "PI045",
+      "intelValue": "28",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "PI046",
+      "intelValue": "HOTEL EUROPA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "PI047",
+      "intelValue": "AMBER",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "PI048",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "PI049",
+      "intelValue": "23:45",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "PI050",
+      "intelValue": "GREEN LIGHT",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "PI051",
+      "intelValue": "LIBERTY",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "PI052",
+      "intelValue": "NIGHTJAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "PI053",
+      "intelValue": "51",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "PI054",
+      "intelValue": "BONN",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "PI055",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "PI056",
+      "intelValue": "SILVER DOLLAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "PI057",
+      "intelValue": "20:15",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "CIA",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "PI058",
+      "intelValue": "SAFEHOUSE 4",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "PI059",
+      "intelValue": "MARBLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "CIA",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "PI060",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "CIA",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "PI061",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "PI062",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "PI063",
+      "intelValue": "NIGHTJAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "PI064",
+      "intelValue": "23:10",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "PI065",
+      "intelValue": "HOTEL EUROPA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "PI066",
+      "intelValue": "ZARYA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "PI067",
+      "intelValue": "19",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "PI068",
+      "intelValue": "MOSKVA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "PI069",
+      "intelValue": "21:50",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "PI070",
+      "intelValue": "RED STAR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "PI071",
+      "intelValue": "DNEPR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "PI072",
+      "intelValue": "ROOM 417",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "PI073",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "PI074",
+      "intelValue": "SOKOL",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "PI075",
+      "intelValue": "32",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "PI076",
+      "intelValue": "BERIOZKA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "PI077",
+      "intelValue": "00:15",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "PI078",
+      "intelValue": "BLACK SEA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "PI079",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "PI080",
+      "intelValue": "LENINGRAD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "PI081",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "PI082",
+      "intelValue": "46",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "PI083",
+      "intelValue": "TUNDRA",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "PI084",
+      "intelValue": "20:40",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "KGB",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "PI085",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "PI086",
+      "intelValue": "RUBIN",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "PI087",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "KGB",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "PI088",
+      "intelValue": "13",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "PI089",
+      "intelValue": "SPUTNIK",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "KGB",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "PI090",
+      "intelValue": "VOLGA",
+      "category": "CODE",
+      "priority": "MISSION",
+      "preferredAgency": "KGB",
+      "sortOrder": 30,
+      "enabled": true
+    },
+    {
+      "id": "PI091",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
+      "id": "PI092",
+      "intelValue": "PARAPLUIE ROUGE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 2,
+      "enabled": true
+    },
+    {
+      "id": "PI093",
+      "intelValue": "ALPHA 6",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 3,
+      "enabled": true
+    },
+    {
+      "id": "PI094",
+      "intelValue": "LYS",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 4,
+      "enabled": true
+    },
+    {
+      "id": "PI095",
+      "intelValue": "MONTPARNASSE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 5,
+      "enabled": true
+    },
+    {
+      "id": "PI096",
+      "intelValue": "22:15",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 6,
+      "enabled": true
+    },
+    {
+      "id": "PI097",
+      "intelValue": "CHAMBRE 208",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 7,
+      "enabled": true
+    },
+    {
+      "id": "PI098",
+      "intelValue": "RENARD",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 8,
+      "enabled": true
+    },
+    {
+      "id": "PI099",
+      "intelValue": "BASTILLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 9,
+      "enabled": true
+    },
+    {
+      "id": "PI100",
+      "intelValue": "37",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 10,
+      "enabled": true
+    },
+    {
+      "id": "PI101",
+      "intelValue": "CAFÉ NOIR",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 11,
+      "enabled": true
+    },
+    {
+      "id": "PI102",
+      "intelValue": "DEAUVILLE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 12,
+      "enabled": true
+    },
+    {
+      "id": "PI103",
+      "intelValue": "23:30",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 13,
+      "enabled": true
+    },
+    {
+      "id": "PI104",
+      "intelValue": "TRICOLORE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 14,
+      "enabled": true
+    },
+    {
+      "id": "PI105",
+      "intelValue": "RIVOLI",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 15,
+      "enabled": true
+    },
+    {
+      "id": "PI106",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 16,
+      "enabled": true
+    },
+    {
+      "id": "PI107",
+      "intelValue": "11",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 17,
+      "enabled": true
+    },
+    {
+      "id": "PI108",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 18,
+      "enabled": true
+    },
+    {
+      "id": "PI109",
+      "intelValue": "BELLEVILLE",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 19,
+      "enabled": true
+    },
+    {
+      "id": "PI110",
+      "intelValue": "20:20",
+      "category": "TIME",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 20,
+      "enabled": true
+    },
+    {
+      "id": "PI111",
+      "intelValue": "HIRONDELLE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 21,
+      "enabled": true
+    },
+    {
+      "id": "PI112",
+      "intelValue": "DOSSIER BLEU",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 22,
+      "enabled": true
+    },
+    {
+      "id": "PI113",
+      "intelValue": "CARSON",
+      "category": "TARGET",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 23,
+      "enabled": true
+    },
+    {
+      "id": "PI114",
+      "intelValue": "42",
+      "category": "NUMBER",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 24,
+      "enabled": true
+    },
+    {
+      "id": "PI115",
+      "intelValue": "LYON",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 25,
+      "enabled": true
+    },
+    {
+      "id": "PI116",
+      "intelValue": "MINUIT",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 26,
+      "enabled": true
+    },
+    {
+      "id": "PI117",
+      "intelValue": "OPÉRA",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 27,
+      "enabled": true
+    },
+    {
+      "id": "PI118",
+      "intelValue": "ORPHEUS",
+      "category": "CODE",
+      "priority": "CRITICAL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 28,
+      "enabled": true
+    },
+    {
+      "id": "PI119",
+      "intelValue": "SAINT-CLOUD",
+      "category": "LOCATION",
+      "priority": "USEFUL",
+      "preferredAgency": "SDECE",
+      "sortOrder": 29,
+      "enabled": true
+    },
+    {
+      "id": "PI120",
+      "intelValue": "PARAPLUIE ROUGE",
+      "category": "RUMOR",
+      "priority": "FLAVOR",
+      "preferredAgency": "SDECE",
+      "sortOrder": 30,
+      "enabled": true
+    }
+  ],
+  "locations": [
+    {
+      "id": "D01",
+      "name": "Dead Drop Alpha",
+      "enabled": true
+    },
+    {
+      "id": "D02",
+      "name": "Central téléphonique",
+      "enabled": true
+    },
+    {
+      "id": "D03",
+      "name": "Poste d’écoute",
+      "enabled": true
+    },
+    {
+      "id": "D04",
+      "name": "Valise diplomatique",
+      "enabled": true
+    },
+    {
+      "id": "D05",
+      "name": "Archives",
+      "enabled": true
+    },
+    {
+      "id": "D06",
+      "name": "Radio clandestine",
+      "enabled": true
+    },
+    {
+      "id": "D07",
+      "name": "Bureau du concierge",
+      "enabled": true
+    },
+    {
+      "id": "D08",
+      "name": "Consigne diplomatique",
+      "enabled": true
+    },
+    {
+      "id": "D09",
+      "name": "Microfilm",
+      "enabled": true
+    },
+    {
+      "id": "D10",
+      "name": "Bureau des télégrammes",
+      "enabled": true
+    }
+  ],
+  "missionTemplates": [
+    {
+      "id": "M01",
+      "name": "Family Reunion",
+      "scope": "PERSONAL",
+      "type": "RECIPROCAL_CONTACT",
+      "pointsAgent": 30,
+      "pointsAgency": 0,
+      "params": {
+        "requiredContacts": 2,
+        "sequenceOrder": 1
+      },
+      "enabled": true,
+      "sequenceOrder": 1
+    },
+    {
+      "id": "M02",
+      "name": "Full Cell",
+      "scope": "AGENCY",
+      "type": "AUTO_AGENCY",
+      "pointsAgent": 0,
+      "pointsAgency": 100,
+      "params": {
+        "requiresAllActiveAgentsM01": true
+      },
+      "enabled": true
+    },
+    {
+      "id": "M03",
+      "name": "Dead Drop",
+      "scope": "PERSONAL",
+      "type": "VISIT",
+      "pointsAgent": 20,
+      "pointsAgency": 0,
+      "params": {
+        "locationId": "D01",
+        "sequenceOrder": 2
+      },
+      "enabled": true,
+      "sequenceOrder": 2
+    },
+    {
+      "id": "M04",
+      "name": "Eyes Only",
+      "scope": "PERSONAL",
+      "type": "VISIT_ANSWER",
+      "pointsAgent": 30,
+      "pointsAgency": 0,
+      "params": {
+        "locationId": "D03",
+        "answer": "FALCON",
+        "sequenceOrder": 3
+      },
+      "enabled": true,
+      "sequenceOrder": 3
+    },
+    {
+      "id": "M05",
+      "name": "Safe Route",
+      "scope": "PERSONAL",
+      "type": "SEQUENCE",
+      "pointsAgent": 50,
+      "pointsAgency": 0,
+      "params": {
+        "route": [
+          "D02",
+          "D05",
+          "D04"
+        ],
+        "sequenceOrder": 4
+      },
+      "enabled": true,
+      "sequenceOrder": 4
+    },
+    {
+      "id": "M06",
+      "name": "Numbers Station",
+      "scope": "PERSONAL",
+      "type": "VISIT_ANSWER",
+      "pointsAgent": 50,
+      "pointsAgency": 0,
+      "params": {
+        "locationId": "D06",
+        "answer": "BERLIN",
+        "intelReward": {
+          "type": "LOCATION",
+          "value": "BERLIN"
+        },
+        "sequenceOrder": 5
+      },
+      "enabled": true,
+      "sequenceOrder": 5
+    },
+    {
+      "id": "M07",
+      "name": "Foreign Contact",
+      "scope": "PERSONAL",
+      "type": "FOREIGN_CONTACT",
+      "pointsAgent": 40,
+      "pointsAgency": 0,
+      "params": {
+        "sequenceOrder": 6
+      },
+      "enabled": true,
+      "sequenceOrder": 6
+    },
+    {
+      "id": "M08",
+      "name": "The Courier",
+      "scope": "PERSONAL",
+      "type": "INTEL_SUBMIT",
+      "pointsAgent": 70,
+      "pointsAgency": 0,
+      "params": {
+        "answer": "ORPHEUS",
+        "sequenceOrder": 7
+      },
+      "enabled": true,
+      "instruction": "Retrouvez le mot de passe du courrier. Un autre agent possède ce renseignement. Négociez, échangez ou bluffez pour l'obtenir.",
+      "sequenceOrder": 7
+    },
+    {
+      "id": "M09",
+      "name": "Loose Lips",
+      "scope": "PERSONAL",
+      "type": "INTEL_SUBMIT",
+      "pointsAgent": 80,
+      "pointsAgency": 0,
+      "params": {
+        "answer": "VOLGA",
+        "sequenceOrder": 8
+      },
+      "enabled": true,
+      "instruction": "Découvrez le nom de code de l'opération secrète du KGB. Ce renseignement circule parmi les agents. Négociez, échangez ou bluffez pour l'obtenir.",
+      "sequenceOrder": 8
+    },
+    {
+      "id": "M10",
+      "name": "Rendezvous",
+      "scope": "AGENCY",
+      "type": "GROUP_VISIT",
+      "pointsAgent": 0,
+      "pointsAgency": 120,
+      "params": {
+        "locationId": "D01",
+        "requiredParticipants": 3,
+        "windowSeconds": 120,
+        "prerequisite": "M02"
+      },
+      "enabled": true
+    },
+    {
+      "id": "M11",
+      "name": "Flash Transmission",
+      "scope": "AGENCY",
+      "type": "TIMED_VISIT_ANSWER",
+      "pointsAgent": 0,
+      "pointsAgency": 100,
+      "params": {
+        "locationId": "D03",
+        "answer": "22:50",
+        "intelReward": {
+          "type": "TIME",
+          "value": "22:50"
+        },
+        "durationMinutes": 15,
+        "prerequisite": "M10"
+      },
+      "enabled": true,
+      "instruction": "Une transmission prioritaire vient d'être détectée. Rejoignez immédiatement le Poste d'écoute et interceptez-la avant la fin du compte à rebours."
+    },
+    {
+      "id": "M12",
+      "name": "Operation Checkmate",
+      "scope": "AGENCY",
+      "type": "FINAL_SUBMISSION",
+      "pointsAgent": 0,
+      "pointsAgency": 300,
+      "params": {
+        "prerequisite": "M11",
+        "answers": {
+          "target": "CARSON",
+          "location": "BERLIN",
+          "time": "22:50",
+          "code": "ORPHEUS"
+        }
+      },
+      "enabled": true,
+      "instruction": "Reconstituez le dossier final de l'opération : identité de la cible, ville de l'opération, heure du rendez-vous et mot de passe du courrier."
+    }
+  ]
+}

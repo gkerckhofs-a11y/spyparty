@@ -1,0 +1,15 @@
+SPY PARTY FIREBASE — MISSION FLOW BUILD 0.5
+
+Ajouts 0.5 :
+- M13 Course Express : 2 QR distincts sous compte à rebours ;
+- M15 Triangulation : 3 QR distincts sous compte à rebours ;
+- moteur générique QR_RACE : durée, nombre de QR, liste autorisée et ordre optionnel paramétrables ;
+- expiration à zéro = mission ÉCHOUÉE, 0 point, passage automatique à la suivante ;
+- Pause générale gèle les chronos personnels ;
+- M14 Infiltration : scanner réellement la carte QR d'un agent étranger ;
+- une cible déjà compromise par une agence ne peut plus rapporter à cette même agence ;
+- récompense Infiltration : points agence + points personnels paramétrables ;
+- renseignement volé sur l'agence adverse : phrase d'approche par défaut, confirmation, geste ou aléatoire ;
+- le scan natif d'une carte adverse conserve l'identité du joueur au lieu de basculer vers la cible ;
+- Studio enrichi pour paramétrer QR_RACE et INFILTRATION ;
+- parcours séquentiel rééquilibré pour alterner exploration, rapidité, social et bluff.

@@ -1,0 +1,13 @@
+SPY PARTY FIREBASE — ADMIN STUDIO BUILD 0.3.1
+
+Ajouts 0.3.1 :
+- import automatique des images du dernier export Apps Script / Google Sheet ;
+- copie locale des images dans public/assets/legacy ;
+- remplacement des références Drive par des URLs Firebase Hosting ;
+- logos et fonds par agence ;
+- images de missions ;
+- images de lieux ;
+- logo/fond général et image de mission par défaut ;
+- champs images éditables depuis le Studio organisateur ;
+- visuels répercutés immédiatement dans la session active ;
+- matricules affichés avec leur format canonique (007, C01, K01, OSS117...).

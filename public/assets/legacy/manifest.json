@@ -1,0 +1,246 @@
+{
+  "sourceFile": "/home/gkerckhofs/SPY_PARTY/spy_party_firebase_v01/data/master.from-legacy.json",
+  "importedAt": "2026-09-25T11:52:08.326Z",
+  "items": [
+    {
+      "key": "agency-SIS-logo",
+      "source": "https://drive.google.com/file/d/1jXkqCcqgGjK8gIsbi6pgd1ezcbifyjJX/view?usp=sharing",
+      "hosted": "/assets/legacy/agency-sis-logo.png",
+      "status": "OK",
+      "bytes": 2388258,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-SIS-background",
+      "source": "https://drive.google.com/thumbnail?id=141u8oQuY_T8StLeIBP57EWVJ1tsluPr7&sz=s4000",
+      "hosted": "/assets/legacy/agency-sis-background.png",
+      "status": "OK",
+      "bytes": 2043386,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-CIA-logo",
+      "source": "https://drive.google.com/file/d/1wtm_j5GRHX0f2vfm_G4hEkYAyd308zWn/view?usp=drive_link",
+      "hosted": "/assets/legacy/agency-cia-logo.png",
+      "status": "OK",
+      "bytes": 2583483,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-CIA-background",
+      "source": "https://drive.google.com/thumbnail?id=1ic6VtQmk9auwTa9Ihl_Bty3KgCf5PsTm&sz=s4000",
+      "hosted": "/assets/legacy/agency-cia-background.png",
+      "status": "OK",
+      "bytes": 2177382,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-KGB-logo",
+      "source": "https://drive.google.com/file/d/199ozd0WxYIXJpw68gVd9ZnOG29aD72VO/view?usp=sharing",
+      "hosted": "/assets/legacy/agency-kgb-logo.png",
+      "status": "OK",
+      "bytes": 2551569,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-KGB-background",
+      "source": "https://drive.google.com/thumbnail?id=1oWbVdMz2Zap3Pcwct--AXSCIHAh5Injf&sz=s4000",
+      "hosted": "/assets/legacy/agency-kgb-background.png",
+      "status": "OK",
+      "bytes": 2201406,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-SDECE-logo",
+      "source": "https://drive.google.com/file/d/1qCza0gxm9A3p0hFMXVTv-kl8k2LWL7_J/view?usp=sharing",
+      "hosted": "/assets/legacy/agency-sdece-logo.png",
+      "status": "OK",
+      "bytes": 2620455,
+      "contentType": "image/png"
+    },
+    {
+      "key": "agency-SDECE-background",
+      "source": "https://drive.google.com/thumbnail?id=1fZvreBgeVPuHcMovn8-jfjUa17KKkLRQ&sz=s4000",
+      "hosted": "/assets/legacy/agency-sdece-background.png",
+      "status": "OK",
+      "bytes": 2201637,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M01",
+      "source": "https://drive.google.com/uc?export=download&id=1gwhrFZlrdLXRpJ-FoMBzKmQ291mnOoX0",
+      "hosted": "/assets/legacy/mission-m01.png",
+      "status": "OK",
+      "bytes": 1790622,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M02",
+      "source": "https://drive.google.com/uc?export=download&id=1AYEi9xCN72HxY1omTmaZ17fr0gJCtlAN",
+      "hosted": "/assets/legacy/mission-m02.png",
+      "status": "OK",
+      "bytes": 1691243,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M03",
+      "source": "https://drive.google.com/uc?export=download&id=1Lz1dUUO9O8GVcMW18RBm1TVW-WyuWcjV",
+      "hosted": "/assets/legacy/mission-m03.png",
+      "status": "OK",
+      "bytes": 1761910,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M04",
+      "source": "https://drive.google.com/uc?export=download&id=1SJ4phfU2zXRTVI_4QlxdzbJosu-lrYAr",
+      "hosted": "/assets/legacy/mission-m04.png",
+      "status": "OK",
+      "bytes": 1808957,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M05",
+      "source": "https://drive.google.com/uc?export=download&id=1-neZFAayTqkVf4LwYZjP7xF61HQ6ga4D",
+      "hosted": "/assets/legacy/mission-m05.png",
+      "status": "OK",
+      "bytes": 1891236,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M06",
+      "source": "https://drive.google.com/uc?export=download&id=1p56jphK83EqwByKC48Cd0kuen8LL-p2e",
+      "hosted": "/assets/legacy/mission-m06.png",
+      "status": "OK",
+      "bytes": 1629258,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M07",
+      "source": "https://drive.google.com/uc?export=download&id=1AKAdTD03OPyEFBhpN6HhWyLN6ntq6K6A",
+      "hosted": "/assets/legacy/mission-m07.png",
+      "status": "OK",
+      "bytes": 1721166,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M08",
+      "source": "https://drive.google.com/uc?export=download&id=1EdC1T-LVlA3AIGJna_MezAir9EjLXEr5",
+      "hosted": "/assets/legacy/mission-m08.png",
+      "status": "OK",
+      "bytes": 1724058,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M09",
+      "source": "https://drive.google.com/uc?export=download&id=1xOM5Ki60aNctcKLOrjlnkFb4fsAvdAOT",
+      "hosted": "/assets/legacy/mission-m09.png",
+      "status": "OK",
+      "bytes": 1627893,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M10",
+      "source": "https://drive.google.com/uc?export=download&id=1Fd1pIQjS0kDH3hD5hN1rep4r9pj-MjBM",
+      "hosted": "/assets/legacy/mission-m10.png",
+      "status": "OK",
+      "bytes": 1887769,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M11",
+      "source": "https://drive.google.com/uc?export=download&id=1eflyEJgYP8TeuR4sAHJKiznQzB5bsYQ1",
+      "hosted": "/assets/legacy/mission-m11.png",
+      "status": "OK",
+      "bytes": 1604869,
+      "contentType": "image/png"
+    },
+    {
+      "key": "mission-M12",
+      "source": "https://drive.google.com/uc?export=download&id=1I4s3BNw7evARRxzbzRT2zAh5MyXGZokx",
+      "hosted": "/assets/legacy/mission-m12.png",
+      "status": "OK",
+      "bytes": 1882207,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D01",
+      "source": "https://drive.google.com/uc?export=download&id=1LFu7RomMEOYzm8oZdy8MZwhn9KRgr-bA",
+      "hosted": "/assets/legacy/location-d01.png",
+      "status": "OK",
+      "bytes": 1917267,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D02",
+      "source": "https://drive.google.com/uc?export=download&id=1sqSgErV2l6cCdDHaRZEPt-_lMRVpyVDT",
+      "hosted": "/assets/legacy/location-d02.png",
+      "status": "OK",
+      "bytes": 1919417,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D03",
+      "source": "https://drive.google.com/uc?export=download&id=11cZkzw1Nclp9X7dkZ30RgK9D7FFpDaDO",
+      "hosted": "/assets/legacy/location-d03.png",
+      "status": "OK",
+      "bytes": 1635025,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D04",
+      "source": "https://drive.google.com/uc?export=download&id=1Jtxy_SgHbpkgFmUs9TyXy0jDOhZynj0p",
+      "hosted": "/assets/legacy/location-d04.png",
+      "status": "OK",
+      "bytes": 1825461,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D05",
+      "source": "https://drive.google.com/uc?export=download&id=1UNvKTa51ayMsjC2GNJVbg0p4UIW6o46X",
+      "hosted": "/assets/legacy/location-d05.png",
+      "status": "OK",
+      "bytes": 1851526,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D06",
+      "source": "https://drive.google.com/uc?export=download&id=124BRH2DVDWpBr-IbBSzIRdpMkn533icC",
+      "hosted": "/assets/legacy/location-d06.png",
+      "status": "OK",
+      "bytes": 2017630,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D07",
+      "source": "https://drive.google.com/uc?export=download&id=1A2icmbHE5n0_BY0b-hClGgXyXnsAerFC",
+      "hosted": "/assets/legacy/location-d07.png",
+      "status": "OK",
+      "bytes": 1779712,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D08",
+      "source": "https://drive.google.com/uc?export=download&id=1tr6k138YSYTrPhr8Jnce3CAA0eeLnRQB",
+      "hosted": "/assets/legacy/location-d08.png",
+      "status": "OK",
+      "bytes": 1535003,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D09",
+      "source": "https://drive.google.com/uc?export=download&id=1cxhlSZzMcBctODy4gWghFhlVo6rkl1Qi",
+      "hosted": "/assets/legacy/location-d09.png",
+      "status": "OK",
+      "bytes": 1840678,
+      "contentType": "image/png"
+    },
+    {
+      "key": "location-D10",
+      "source": "https://drive.google.com/uc?export=download&id=1pP1hlL0xGTceYqwY8xwY139_Zoxu__Hq",
+      "hosted": "/assets/legacy/location-d10.png",
+      "status": "OK",
+      "bytes": 1947406,
+      "contentType": "image/png"
+    }
+  ]
+}
