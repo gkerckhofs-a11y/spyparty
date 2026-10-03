@@ -9207,3 +9207,12 @@ exports.getMyMissionRoute08 = onCall(async request => {
   };
 });
 // === BUILD 0.8 RANDOM ROUTES END ===
+
+
+// Lot 04: explicit-session terminal recovery; no roster or score transition.
+const terminalRecovery = require("./lib/terminal-recovery").createRecoveryHandlers({
+  db, Timestamp, HttpsError, agentCodeAliases
+});
+exports.issueTerminalRecovery = onCall(terminalRecovery.issue);
+exports.cancelTerminalRecovery = onCall(terminalRecovery.cancel);
+exports.redeemTerminalRecovery = onCall(terminalRecovery.redeem);
