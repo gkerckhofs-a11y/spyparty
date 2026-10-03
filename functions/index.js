@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const locationProofSupport = require("./lib/location-proof");
 const scanSupport = require("./lib/scan-routing");
 const intelSupport = require("./lib/intel-availability");
 const contactSupport = require("./lib/contact-departures");
@@ -5075,6 +5076,9 @@ exports.createSession = onCall(async request => {
   }
 
 
+  // Opt-in only; no migration and no public/private QR credential generation here.
+  Object.assign(registrationFields.session, await locationProof.creationFields(request.data || {}));
+
   const distribution = distributionFor(
     playerCount,
     appConfig.minPlayers || 12,
@@ -7186,12 +7190,10 @@ exports.scanLocation = onCall(async request => {
 
   await getActiveSession(sessionId, true);
   const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
-  const locationSnap = await db.collection("locations").doc(locationId).get();
-  if (!locationSnap.exists || locationSnap.data().enabled === false) {
-    throw new HttpsError("not-found", "Lieu inconnu ou inactif.");
-  }
-  const location = { id: locationId, ...locationSnap.data() };
-  const selectedMissionId = await scanRouting.resolve(request);
+  // Proof and selected mission are checked together, before logging or processors.
+  const routedScan = await scanRouting.prepare(request);
+  const location = routedScan.location;
+  const selectedMissionId = routedScan.missionId;
   const routeAllows = id => selectedMissionId === null || selectedMissionId === id;
 
   await logEvent(sessionId, {
@@ -9388,3 +9390,7 @@ exports.getScanMissionChoices = onCall(async request => {
   await refreshMissionConfig();
   return scanRouting.choices(request);
 });
+
+
+// Lot 08a: only read private QR-set configuration; no provisioning/deployment.
+const locationProof = locationProofSupport.createLocationProof({ db, HttpsError });

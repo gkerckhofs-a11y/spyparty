@@ -1,11 +1,13 @@
 "use strict";
 const P = require("./participation");
+const { createLocationProof } = require("./location-proof");
 const PERSONAL = Object.freeze(["M03", "M04", "M05", "M06", "M13"]);
 const COLLECTIVE = Object.freeze(["M10", "M15", "M11"]);
 const SCANNABLE = Object.freeze([...PERSONAL, ...COLLECTIVE]);
 
 function createScanRouting({ db, HttpsError, getMissions, normalizePlayerMissions }) {
   const fail = (code, text) => { throw new HttpsError(code, text); };
+  const locationProof = createLocationProof({ db, HttpsError });
   function identifier(value, label) {
     if (typeof value !== "string" || !value.trim() || value.length > 128 || value.includes("/") || [".", ".."].includes(value)) {
       fail("invalid-argument", label + " invalide.");
@@ -16,27 +18,25 @@ function createScanRouting({ db, HttpsError, getMissions, normalizePlayerMission
     if (!request.auth?.uid) fail("unauthenticated", "Authentification requise.");
     const sessionId = identifier(request.data?.sessionId, "Session");
     const playerId = identifier(request.data?.playerId, "Personnage");
-    const locationId = identifier(request.data?.locationId, "Lieu").toUpperCase();
-    if (!/^D\d{2}$/.test(locationId)) fail("invalid-argument", "QR de lieu non reconnu.");
     const sessionRef = db.collection("sessions").doc(sessionId);
-    // A consistent read-only snapshot: choosing a mission never performs a scan,
-    // starts a countdown, synchronizes the agency chain or logs LOCATION_SCAN.
+    // A consistent read-only snapshot: proof, ownership and mission eligibility.
+    // No scan, countdown, agency synchronization or LOCATION_SCAN event here.
     return db.runTransaction(async tx => {
-      const [runtime, ss, ps, ls] = await Promise.all([
+      const [runtime, ss, ps] = await Promise.all([
         tx.get(db.collection("runtime").doc("active")), tx.get(sessionRef),
-        tx.get(sessionRef.collection("players").doc(playerId)), tx.get(db.collection("locations").doc(locationId))
+        tx.get(sessionRef.collection("players").doc(playerId))
       ]);
       if (!runtime.exists || runtime.data().sessionId !== sessionId || !ss.exists || ss.data().status !== "RUNNING") {
         fail("failed-precondition", "Cette partie n'est pas en cours. Aucun scan n'a été validé.");
       }
       if (!ps.exists || ps.data().uid !== request.auth.uid) fail("permission-denied", "Ce terminal n'est plus autorisé pour ce personnage.");
-      if (!ls.exists || ls.data().enabled === false) fail("not-found", "Lieu inconnu ou inactif.");
       const session = ss.data(), player = ps.data();
       if (Object.hasOwn(session, "participationMode")) {
         if (session.participationMode !== "EXPLICIT_V1" || session.participationSchemaVersion !== 1) fail("failed-precondition", "Mode de participation inconnu.");
         try { if (P.participationStatus(player) !== "ACTIVE") throw new Error("Not active"); }
         catch (_) { fail("failed-precondition", "Ce personnage ne participe plus aux actions de la partie."); }
       }
+      const { locationId, location } = await locationProof.resolveInTransaction(tx, session, request.data);
       const snapshots = await Promise.all(COLLECTIVE.map(id => tx.get(sessionRef.collection("agencyMissions").doc(`${id}-${player.agencyId}`))));
       const agency = Object.fromEntries(snapshots.map((snap, i) => [COLLECTIVE[i], snap.exists ? snap.data() : {}]));
       const missions = getMissions(), normalized = normalizePlayerMissions(player), choices = [];
@@ -56,14 +56,12 @@ function createScanRouting({ db, HttpsError, getMissions, normalizePlayerMission
         }
         if (eligible) choices.push({ missionId: id, name: mission.name || id, scope: mission.scope });
       }
-      return { sessionId, playerId, locationId, session, player, agency, choices };
+      return { sessionId, playerId, locationId, location, session, player, agency, choices };
     });
   }
-  async function resolve(request) {
-    const snapshot = await read(request);
+  function selectedMission(snapshot, request) {
     const raw = request.data?.missionId;
-    // Explicit sessions may never fall through to the historical priority chain.
-    // Older clients WITHOUT a mission keep that chain only in legacy sessions.
+    // Only older sessions may use the historical priority chain without a choice.
     if (raw === undefined || raw === null || raw === "") {
       if (!Object.hasOwn(snapshot.session, "participationMode")) return null;
       fail("failed-precondition", "Choisissez la mission à laquelle appliquer ce QR. Aucun scan n'a été validé.");
@@ -76,10 +74,15 @@ function createScanRouting({ db, HttpsError, getMissions, normalizePlayerMission
     if (raw === "M11" && locationId !== agency.M11.assignments[playerId].locationId) fail("failed-precondition", "Ce QR n'est pas votre poste assigné pour Flash Transmission.");
     return raw;
   }
+  async function prepare(request) {
+    const snapshot = await read(request);
+    return { missionId: selectedMission(snapshot, request), locationId: snapshot.locationId, location: snapshot.location };
+  }
+  async function resolve(request) { return (await prepare(request)).missionId; }
   async function choices(request) {
     const result = await read(request);
     return { ok: true, sessionId: result.sessionId, playerId: result.playerId, locationId: result.locationId, choices: result.choices };
   }
-  return Object.freeze({ resolve, choices });
+  return Object.freeze({ prepare, resolve, choices });
 }
 module.exports = Object.freeze({ createScanRouting, SCANNABLE });
