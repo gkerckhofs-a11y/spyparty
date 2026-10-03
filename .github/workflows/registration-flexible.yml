@@ -1,48 +1,32 @@
-name: Flexible registration integration (no Firebase deployment)
+name: Flexible registration and regressions (no deployment)
 on:
   push:
     branches: [feature/lot-03b-flexible-cards]
+  pull_request:
+    branches: [feature/lot-03a-registration, main]
 permissions:
   contents: read
+concurrency:
+  group: flexible-registration-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/lot-03b-flexible-cards' &&
-      github.event.head_commit.message == 'build: apply lot03b flexible registration integration'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/lot-03b-flexible-cards
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply exact branch-local integration
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check syntax of integrated server and registration modules
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --check tools/integrate-lot03b.mjs
-          node tools/integrate-lot03b.mjs
           node --check functions/index.js
           node --check functions/lib/registration.js
           node --check functions/lib/registration-dossier.js
+          node --check tests/registration-cases.mjs
           node --check tests/flexible-registration-cases.mjs
-          git diff --check
-      - name: Test the exact integrated source without Firebase credentials
+      - name: Test actual handlers and modules with local Firebase doubles
         run: node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs
-      - name: Commit tested changes on this feature branch only
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git add functions/index.js tests/registration-cases.mjs docs/LOTS_IMPLEMENTATION.md
-          git diff --cached --stat
-          git commit -m "feat(registration): integrate flexible cards after passing handler tests"
-          git push origin HEAD:refs/heads/feature/lot-03b-flexible-cards
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
