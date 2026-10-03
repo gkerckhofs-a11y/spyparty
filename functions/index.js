@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const departureSupport = require("./lib/departures");
 const fullCell = require("./lib/full-cell");
 const crypto = require("crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
@@ -1125,6 +1126,7 @@ async function completePersonalMission(sessionId, playerId, missionId, patch = {
     }
 
     const player = playerSnap.data();
+    departureSupport.assertActiveIfInitialized(player, HttpsError);
     const normalized = normalizePlayerMissions(player);
     const current = normalized.missions[missionId] || {};
 
@@ -2077,6 +2079,7 @@ exports.syncRendezvousGateOnAgency09 =
 exports.syncMyRendezvousGate09 =
   onCall(async request => {
     requireAuth(request);
+  await departures.guard(request);
 
     const sessionId =
       clean(
@@ -3938,6 +3941,7 @@ async function processFlashScan(
 exports.expirePersonalTimedMission = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const missionId = clean(request.data && request.data.missionId).toUpperCase();
@@ -4100,6 +4104,7 @@ exports.expireRendezvous = onCall(
 
     await refreshMissionConfig();
     requireAuth(request);
+  await departures.guard(request);
 
     const sessionId =
       clean(
@@ -4310,6 +4315,7 @@ exports.expireTriangulation =
     await refreshMissionConfig();
 
     requireAuth(request);
+  await departures.guard(request);
 
     const sessionId =
       clean(
@@ -4355,6 +4361,7 @@ exports.expireTriangulation =
 exports.expireFlashTransmission = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   if (!sessionId || !playerId) {
@@ -5560,7 +5567,8 @@ exports.resumeSession = onCall(async request => {
     tx.set(runtimeRef, { status: "RUNNING", updatedAt: now }, { merge: true });
   });
 
-  return { ok: true, sessionId, status: "RUNNING" };
+  const fullCellPending = await departures.afterResume(sessionId);
+  return { ok: true, sessionId, status: "RUNNING", fullCellPending };
 });
 
 exports.stopSession = onCall(async request => {
@@ -6106,6 +6114,7 @@ exports.claimAgent = onCall(async request => {
 
 exports.releaseMyAgent = onCall(async request => {
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   if (!sessionId || !playerId) {
@@ -6127,6 +6136,7 @@ exports.releaseMyAgent = onCall(async request => {
 exports.acceptMission = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
 
   // BUILD 0.8 — filtre le parcours personnel sans toucher aux missions collectives.
   const missionId08 = normalizeMission08_(request.data && request.data.missionId);
@@ -6151,6 +6161,7 @@ exports.acceptMission = onCall(async request => {
 exports.abandonMission = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const missionId = clean(request.data && request.data.missionId).toUpperCase();
@@ -6228,6 +6239,7 @@ exports.abandonMission = onCall(async request => {
 exports.submitFamilyContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
@@ -6266,7 +6278,9 @@ exports.submitFamilyContact = onCall(async request => {
     }
 
     const source = sourceSnap.data();
+    departureSupport.assertActiveIfInitialized(source, HttpsError);
     const target = targetSnap.data();
+    departureSupport.assertActiveIfInitialized(target, HttpsError);
     if (source.uid !== request.auth.uid) {
       throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
     }
@@ -6455,6 +6469,7 @@ exports.submitFamilyContact = onCall(async request => {
 exports.requestForeignContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
@@ -6492,7 +6507,9 @@ exports.requestForeignContact = onCall(async request => {
     }
 
     const source = sourceSnap.data();
+    departureSupport.assertActiveIfInitialized(source, HttpsError);
     const target = targetSnap.data();
+    departureSupport.assertActiveIfInitialized(target, HttpsError);
     if (source.uid !== request.auth.uid) {
       throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
     }
@@ -6595,6 +6612,7 @@ exports.requestForeignContact = onCall(async request => {
 exports.confirmForeignContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const contactId = clean(request.data && request.data.contactId);
@@ -7131,6 +7149,7 @@ async function processEyesOnlyTelegramScan(
 exports.scanLocation = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const locationId = clean(request.data && request.data.locationId).toUpperCase();
@@ -7763,6 +7782,7 @@ exports.scanLocation = onCall(async request => {
 exports.submitMissionAnswer = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const missionId = clean(request.data && request.data.missionId).toUpperCase();
@@ -8375,6 +8395,7 @@ function infiltrationIntelFromTarget(target, mission, sourceAgency) {
 exports.submitInfiltration = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetToken = normalizeToken(request.data && request.data.targetToken);
@@ -8400,7 +8421,9 @@ exports.submitInfiltration = onCall(async request => {
     ]);
     if (!sourceSnap.exists || !targetSnap.exists) throw new HttpsError("not-found", "Agent absent de cette partie.");
     const source = sourceSnap.data();
+    departureSupport.assertActiveIfInitialized(source, HttpsError);
     const target = targetSnap.data();
+    departureSupport.assertActiveIfInitialized(target, HttpsError);
     if (source.uid !== request.auth.uid) throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
     const normalized = normalizePlayerMissions(source);
     const state = normalized.missions.M14 || {};
@@ -8543,6 +8566,7 @@ exports.sendOrganizerNotification = onCall(async request => {
 
 exports.markNotificationsRead = onCall(async request => {
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   if (!sessionId || !playerId) throw new HttpsError("invalid-argument", "Session ou agent manquant.");
@@ -8679,6 +8703,7 @@ exports.notificationEventRouter = onDocumentCreated("sessions/{sessionId}/events
 exports.submitIntelMission = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const missionId = clean(request.data && request.data.missionId).toUpperCase();
@@ -8787,6 +8812,7 @@ exports.submitIntelMission = onCall(async request => {
 exports.submitCheckmate = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const target = clean(request.data && request.data.target);
@@ -9172,6 +9198,7 @@ exports.getMyMissionRoute08 = onCall(async request => {
     throw new HttpsError("not-found", "Impossible de retrouver votre parcours dans la partie active.");
   }
 
+  await departures.guard({ ...request, data: { sessionId: resolved.sessionId, playerId: resolved.player.id } });
   const data = resolved.player.data || {};
   const route = Array.isArray(data.missionRoute08) ? data.missionRoute08 : [];
 
@@ -9229,3 +9256,13 @@ const terminalRecovery = require("./lib/terminal-recovery").createRecoveryHandle
 exports.issueTerminalRecovery = onCall(terminalRecovery.issue);
 exports.cancelTerminalRecovery = onCall(terminalRecovery.cancel);
 exports.redeemTerminalRecovery = onCall(terminalRecovery.redeem);
+
+
+// Lot 05b1: explicit departure APIs. UI is deliberately deferred to 05b2.
+const departures = departureSupport.createDepartureHandlers({
+  db, Timestamp, HttpsError,
+  reconcileFullCell: (sessionId, agencyId) => syncFullCellForAgency(sessionId, agencyId)
+});
+exports.getParticipationRoster = onCall(departures.roster);
+exports.leaveSession = onCall(departures.leave);
+exports.removeParticipant = onCall(departures.remove);

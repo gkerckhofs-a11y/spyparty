@@ -166,3 +166,22 @@ Sources techniques consultées le 3 octobre 2026 : Firebase Transactions and bat
 **Limites :** pas d'émulateur, de concurrence réelle ou de livraison réelle des événements Firebase ; le déclencheur joueur est appelé explicitement dans les tests, les réactions de toute la chaîne d'agence ne sont pas exécutées de bout en bout. M10/M15/M11, autorisations inter-agences et réseau de renseignements sont inchangés. Un départ pendant PAUSED doit être réconcilié à la reprise par le prochain lot. La version reste réservée aux tests, aucun événement réel.
 
 **Prochaine passe : 05b uniquement**, API authentifiées de retrait/démission, leurs boutons, blocage des actions ultérieures, historique et synchronisation M02 au départ/reprise. Préserver les sessions anciennes. Les réparations des dépendances M11 et contacts/renseignements restent aux lots 06a/06b. Aucun déploiement, fusion ou migration automatique.
+
+
+## Lot 05b1 — API de départ et contrôles serveur (interface reportée)
+
+leaveSession et removeParticipant sont raccordées uniquement pour EXPLICIT_V1. Confirmation explicite et révision attendue obligatoires. Démission : le propriétaire seulement ; retrait et lecture du registre : organisateur seulement. Les états NOT_JOINED peuvent être retirés sans inventer une inscription. Pas de réintégration dans ce lot.
+
+La transaction relit session active, fiche, événement et registre, puis modifie participation, détache uid, garde la date initiale et le dossier, recalcule les comptes actifs et avance registrationRevision. Un événement participationEvents unique garde la trace du départ. Une répétition par le même auteur de la même opération ne soustrait pas une seconde fois. Les requêtes obsolètes sont refusées.
+
+Full Cell est synchronisée après le départ et à la reprise de la pause. Son reçu empêche le double bonus. Un échec de synchronisation ne fait pas passer un départ déjà enregistré pour un échec : reconciliationPending (ou fullCellPending à la reprise) est retourné explicitement. Le déclencheur joueur peut aussi réconcilier le changement enregistré ; il ne constitue pas une preuve de livraison réelle dans ces tests.
+
+17 callables joueur avec sessionId/playerId ont un contrôle explicite avant traitement, ainsi que la lecture de parcours par token. Les transactions de contacts/infiltration vérifient également les états des participants ; le helper de récompense personnelle refuse une fiche partie. Le détachement UID empêche les contrôles historiques de reconnaître le téléphone comme propriétaire. Les requêtes déjà en vol ne sont pas globalement annulées : recette concurrence et contrôle transactionnel exhaustif restent nécessaires. Les références UID des contacts et les informations déjà téléchargées ne sont pas effacées par ce lot. Les règles générales de lecture inter-agences restent à corriger.
+
+Périmètre UI : aucune interface ajoutée. La tentative de création de public/departures.js a été refusée par les contrôles de l’outil ; elle n’a pas été répétée ou remplacée par une écriture indirecte. Le sous-lot est volontairement borné au serveur plutôt que de contourner ce refus. Les boutons Retirer/Démissionner et le message de terminal fermé restent 05b2.
+
+Tests des vrais handlers avec doubles Firestore. Le total exact et le résultat CI sont consignés dans la PR après exécution. Ni navigateur, émulateur, concurrence réelle, ni recette de toute la chaîne. Aucun déploiement, migration ou fusion. Anciennes sessions : chemin historique inchangé ; les nouvelles API y sont refusées.
+
+Références techniques consultées : Firebase, transactions (lectures avant écritures et répétition des transactions) et callables authentifiés : https://firebase.google.com/docs/firestore/manage-data/transactions ; https://firebase.google.com/docs/functions/callable.
+
+Prochaine passe : 05b2 uniquement, interface et confirmation des départs avec tests. Ne pas annoncer les boutons comme déjà livrés, ni dire que les départs ne peuvent plus bloquer M11 : la réparation des dépendances reste au lot 06.
