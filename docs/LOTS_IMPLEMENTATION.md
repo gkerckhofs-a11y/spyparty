@@ -103,3 +103,22 @@ Tests : nouveaux cas exercés via les vrais handlers createSession/claimAgent et
 **Ce sous-lot n'active pas la V2 complète.** playerCount et distribution restent les places préparées. Full Cell, autres collectives, prorata, UI et règles inter-agences ne sont pas encore raccordés au comptage explicite. Ne pas utiliser ce mode pour un événement. Aucun déploiement ni migration de production.
 
 Prochaine passe : **03b seulement**, admission des cartes non présélectionnées, capacité globale et initialisation/liaison des parcours et renseignements sans voler une fiche existante. Ne pas annoncer 03 terminé avant ce raccordement. Les opérations collectives et dépendances restent dans les lots 05/06.
+
+
+## Lot 03b — cartes non préparées et capacité globale, mode de test
+
+Le chemin EXPLICIT_V1 accepte désormais les cartes maîtresses valides non présélectionnées. Il crée un nouveau document joueur et un document d'objectifs privés ; aucune place ni progression d'autrui n'est transférée ou supprimée. Les dossiers déjà préparés restent compatibles. Le chemin historique sans participationMode est inchangé.
+
+Le nouveau dossier commence à M01, zéro point, aucun contact confirmé ni renseignement acquis. Il réutilise uniquement une liste blanche de paramètres de départ d'un dossier de la même agence (parcours, protocole et réseau de renseignements), jamais son état d'avancement, ses notifications ou ses codes M11. Cette réutilisation peut donner deux parcours identiques : elle préserve les autres attributions, elle ne prétend pas rééquilibrer toutes les colonnes après chaque arrivée.
+
+participantCapacity est fixé à la création, par défaut au maxPlayers serveur (limite 120). Il peut être réduit explicitement par l'organisateur. La prévision playerCount/distribution reste inchangée ; activeParticipantCount et activeDistribution enregistrent les inscriptions réelles. La capacité est vérifiée par lecture du registre explicite, pas en faisant confiance à un compteur fourni par le client. Chaque première inscription modifie la même registrationRevision de session et enregistre un événement JOIN unique dans la transaction. Rescanner sa propre carte est une lecture même à capacité pleine ; un UID ne peut pas réclamer une deuxième carte.
+
+Les nouvelles lectures de carte, session, participants et objectifs précèdent toutes les écritures. Référence vérifiée : https://firebase.google.com/docs/firestore/manage-data/transactions et https://cloud.google.com/nodejs/docs/reference/firestore/latest/firestore/transaction (3 octobre 2026). La concurrence réelle reste à valider sur émulateur ; les tests locaux n'en constituent pas une preuve.
+
+**Limites de ce lot :** pas de boutons UI, pas de récupération organisateur, pas de Full Cell adapté ni de réparation des dépendances après départ. Les objectifs privés d'un nouveau dossier utilisent le réseau initial de session. Leur holderCount mesure les détenteurs actifs au moment de l'inscription et peut être nul : la redistribution/attente d'inscription et les objectifs des anciens joueurs sont encore à traiter au lot 06. Les résumés historiques du réseau ne sont pas recalculés. Les déclencheurs Firestore ne sont pas exécutés par les doublures. Il ne faut donc pas utiliser ce mode pour un événement.
+
+Les sessions expérimentales 03a sans capacité/révision exigent une nouvelle session de test ou une migration séparément approuvée ; aucune migration automatique. L'accès en lecture par leur propriétaire reste possible. Les anciennes sessions de production ne sont pas modifiées.
+
+Validation : tests via les vrais handlers, contrôle de syntaxe et diff ; résultats exacts enregistrés dans la PR après lecture des logs. Aucun déploiement, aucune fusion, aucune donnée réelle touchée.
+
+Prochaine passe : lot 04 uniquement (récupération du terminal par l'organisateur). L'inscription souple est raccordée côté serveur expérimental ; sa recette globale, le réseau de renseignements et l'interface ne sont pas terminés. Ne pas recommencer 03a/03b ni enchaîner tous les lots.
