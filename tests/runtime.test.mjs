@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { registerRegistrationCases } from './registration-cases.mjs';
+const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));
 
 // Load the ACTUAL backend, not a copy of its algorithms.
 // Firebase, Firestore, Auth and function registration are replaced locally.
@@ -87,6 +90,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
+      if(name==='./lib/registration')return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -165,3 +169,5 @@ test.todo('late arrivals must not reopen completed collective missions');
 test.todo('a personal QR at the active M11 assigned post needs explicit mission routing');
 test.todo('simultaneous M11 activations must not replace an already-created code exchange');
 test.todo('Firestore emulator tests: opponents cannot read agency recognition protocols or private roster');
+
+registerRegistrationCases({ test, assert, load, plain });

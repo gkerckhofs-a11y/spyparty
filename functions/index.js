@@ -1,6 +1,7 @@
 "use strict";
 
 const admin = require("firebase-admin");
+const registration = require("./lib/registration");
 const crypto = require("crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
@@ -5028,6 +5029,13 @@ function safeIntelNetworkSummary(network) {
 exports.createSession = onCall(async request => {
   await refreshMissionConfig();
   requireOrganizer(request);
+  // Lot 03a: opt-in only; existing/default sessions keep the legacy flow.
+  let registrationFields;
+  try {
+    registrationFields = registration.creationFields(request.data || {}, Timestamp.now().toMillis());
+  } catch (_) {
+    throw new HttpsError("invalid-argument", "Mode d'inscription non pris en charge.");
+  }
 
   const playerCount = Number(request.data && request.data.playerCount);
   const configSnap = await db.collection("config").doc("app").get();
@@ -5138,6 +5146,7 @@ exports.createSession = onCall(async request => {
 
   batch.set(sessionRef, {
     sessionId,
+    ...registrationFields.session,
     status: "READY",
     playerCount,
     distribution,
@@ -5314,6 +5323,7 @@ exports.createSession = onCall(async request => {
 
     batch.set(sessionRef.collection("players").doc(agent.id), {
       agentKey: agent.id,
+      ...registrationFields.player,
       agencyId: item.agencyId,
       agencyName: agency.name || item.agencyId,
       foreignContactTargetAgencyId,
@@ -5699,7 +5709,11 @@ exports.claimAgent = onCall(async request => {
   const directSnap =
     await playerRef.get();
 
-  if (directSnap.exists) {
+  if (registration.hasExplicitMode(session)) {
+    player = await registration.claimPreparedParticipant({
+      db, sessionId, playerId, uid: request.auth.uid, token, Timestamp, HttpsError
+    });
+  } else if (directSnap.exists) {
 
     await db.runTransaction(
       async tx => {
@@ -6016,10 +6030,10 @@ exports.claimAgent = onCall(async request => {
   }
 
 
-  await ensurePersonalTimedMissionStarted(
-    sessionId,
-    playerId
-  );
+  // Explicit registration/reopening never starts or rewrites a mission timer.
+  if (!registration.hasExplicitMode(session)) {
+    await ensurePersonalTimedMissionStarted(sessionId, playerId);
+  }
 
   const freshPlayerSnap =
     await playerRef.get();
