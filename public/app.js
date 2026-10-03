@@ -1986,7 +1986,11 @@ async function processScannedAgent(targetToken) {
   }
 }
 
+let qrScanGeneration = 0;
+let locationScanPending = false;
+let locationRenderGeneration = 0;
 function closeQrScanner() {
+  qrScanGeneration++;
   if (qrScannerLoop) {
     clearInterval(qrScannerLoop);
     qrScannerLoop = null;
@@ -1999,29 +2003,23 @@ function closeQrScanner() {
   if (modal) modal.remove();
 }
 
-async function processScannedLocation(locationId) {
-  const sessionId = currentPlayerSessionId;
-  const playerId = currentPlayerId;
-  if (!sessionId || !playerId || !currentPlayer) return;
-
+async function processScannedLocation(locationId, scanContext = null) {
+  if (locationScanPending || !currentPlayer || !currentPlayerSessionId || !currentPlayerId) return;
+  if (scanContext && (scanContext.generation !== qrScanGeneration ||
+      scanContext.sessionId !== currentPlayerSessionId || scanContext.playerId !== currentPlayerId)) return;
+  const sessionId = currentPlayerSessionId, playerId = currentPlayerId, player = currentPlayer;
+  const missionId = scanContext?.missionId || "";
+  locationScanPending = true;
   closeQrScanner();
-  renderLoading(`Connexion au point ${locationId}…`);
-  try {
-    const result = await call("scanLocation")({ sessionId, playerId, locationId });
-    renderOperationScreen(
-      sessionId,
-      playerId,
-      currentPlayer,
-      result.data.location || { id: locationId },
-      result.data.operation || {}
-    );
-  } catch (error) {
-    renderPlayerError(errorText(error));
-  }
+  stopPlayerListeners();
+  try { await renderLocation(sessionId, playerId, player, locationId, missionId); }
+  finally { locationScanPending = false; }
 }
 
 async function openQrScanner(contextMissionId = "") {
   closeQrScanner();
+  const scanContext = Object.freeze({ generation: qrScanGeneration,
+    sessionId: currentPlayerSessionId, playerId: currentPlayerId, missionId: contextMissionId });
 
   const meta = contextMissionId ? (MISSION_META[contextMissionId] || {}) : {};
   const agentMode = meta.type === "INFILTRATION";
@@ -2099,7 +2097,7 @@ async function openQrScanner(contextMissionId = "") {
       document.getElementById("qrScannerStatus").innerHTML = "<strong>Code non reconnu.</strong> Entrez par exemple D01.";
       return;
     }
-    processScannedLocation(loc);
+    processScannedLocation(loc, scanContext);
   };
 
   if (agentMode) {
@@ -2305,7 +2303,7 @@ async function openQrScanner(contextMissionId = "") {
       status.innerHTML =
         `<strong>${esc(loc)} détecté.</strong> Connexion au point…`;
 
-      await processScannedLocation(loc);
+      await processScannedLocation(loc, scanContext);
       return true;
     };
 
@@ -3805,6 +3803,7 @@ function renderPlayerError(message) {
 
 let disposeDepartureTerminal = null;
 function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
+  if (typeof locationRenderGeneration !== "undefined") locationRenderGeneration++;
   if (disposeDepartureTerminal) disposeDepartureTerminal();
   stopPlayerListeners();
   let terminalClosed = false, superseded = false, departureControls = null;
@@ -4577,15 +4576,33 @@ async function handleNotificationAction(event) {
   }
 }
 
-async function renderLocation(sessionId, playerId, player, locationId) {
+async function renderLocation(sessionId, playerId, player, locationId, selectedMissionId = "") {
+  const generation = ++locationRenderGeneration;
+  if (typeof disposeDepartureTerminal === "function") disposeDepartureTerminal();
   currentPlayer = player;
+  currentPlayerSessionId = sessionId;
+  currentPlayerId = playerId;
+  stopPlayerListeners();
   applyPlayerVisuals(player);
-  renderLoading(`Connexion au point ${locationId}…`);
+  renderLoading(selectedMissionId ? `Validation du point ${locationId} pour ${selectedMissionId}…` : "Choix de la mission…");
   try {
-    const result = await call("scanLocation")({ sessionId, playerId, locationId });
-    renderOperationScreen(sessionId, playerId, player, result.data.location || {}, result.data.operation || {});
+    if (!selectedMissionId) {
+      const response = await call("getScanMissionChoices")({ sessionId, playerId, locationId });
+      if (generation !== locationRenderGeneration) return;
+      const data = response.data || {};
+      if (data.sessionId !== sessionId || data.playerId !== playerId || data.locationId !== locationId || !Array.isArray(data.choices)) throw new Error("Choix de mission non confirmé. Revenez au terminal.");
+      SpyScanRouting.showChoices({ host: app, locationId, choices: data.choices,
+        returnUrl: playerTerminalUrl(activeAgentToken, "missions"), errorText,
+        onSelect: missionId => generation === locationRenderGeneration
+          ? renderLocation(sessionId, playerId, player, locationId, missionId) : undefined });
+      return;
+    }
+    const result = await call("scanLocation")({ sessionId, playerId, locationId, missionId: selectedMissionId });
+    if (generation !== locationRenderGeneration) return;
+    if (result.data?.operation?.missionId !== selectedMissionId) throw new Error("Le serveur n'a pas confirmé la mission choisie. Revenez au terminal.");
+    renderOperationScreen(sessionId, playerId, player, result.data.location || { id: locationId }, result.data.operation);
   } catch (error) {
-    renderPlayerError(errorText(error));
+    if (generation === locationRenderGeneration) renderPlayerError(errorText(error));
   }
 }
 
@@ -4768,49 +4785,8 @@ async function fetchMissionRoute08_() {
 }
 
 async function handleDirectLocation08_() {
-  const url = new URL(window.location.href);
-  const locationId = String(url.searchParams.get("loc") || "").trim();
-  if (!locationId) return;
-
-  ensureBuild08Styles_();
-
-  let token = "";
-  try {
-    token = localStorage.getItem("SPY_AGENT_TOKEN") || "";
-  } catch (_) {}
-
-  if (!token) {
-    showDirectQrNotice08_(
-      "QR de terrain détecté. Ouvre d'abord une fois ton terminal avec le QR de ta carte agent sur ce téléphone, puis rescane ce QR."
-    );
-    return;
-  }
-
-  const onceKey = `SPY_BUILD08_LOC_${locationId}`;
-  try {
-    if (sessionStorage.getItem(onceKey) === "pending") return;
-    sessionStorage.setItem(onceKey, "pending");
-  } catch (_) {}
-
-  try {
-    showDirectQrNotice08_("Point de terrain détecté — validation en cours…");
-    await call("scanLocation")({
-      token,
-      locationId,
-      locationToken: locationId,
-      location: locationId
-    });
-
-    try { sessionStorage.setItem(onceKey, "done"); } catch (_) {}
-    url.searchParams.delete("loc");
-    url.searchParams.set("field", "validated");
-    window.location.replace(url.toString());
-  } catch (error) {
-    try { sessionStorage.removeItem(onceKey); } catch (_) {}
-    showDirectQrNotice08_(
-      `Validation impossible : ${error && error.message ? error.message : "erreur inconnue"}`
-    );
-  }
+  // runPlayer -> renderLocation handles this QR once, with an explicit choice.
+  // Never issue a parallel token-only scan from a window load callback.
 }
 
 window.addEventListener("load", () => {

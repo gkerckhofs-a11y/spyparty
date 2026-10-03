@@ -12,6 +12,7 @@ import { registerDepartureCases } from './departure-cases.mjs';
 import { registerFlashDepartureCases } from './flash-departure-cases.mjs';
 import { registerContactDepartureCases } from './contact-departure-cases.mjs';
 import { registerIntelAvailabilityCases } from './intel-availability-cases.mjs';
+import { registerScanRoutingCases } from './scan-routing-cases.mjs';
 const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));
 
 // Load the ACTUAL backend, not a copy of its algorithms.
@@ -96,7 +97,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability'].includes(name))return requireBackend(name);
+      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -173,7 +174,7 @@ test('M11 exchanges form a complete cycle; secrets remain outside agencyMissions
 // Explicit Full Cell absent-slot coverage now executes in full-cell-cases.mjs.
 // Legacy sessions intentionally keep the old behavior; they are not migrated.
 test.todo('late arrivals must not reopen completed collective missions');
-test.todo('a personal QR at the active M11 assigned post needs explicit mission routing');
+// Lot 07: selected-mission routing is covered by executable handler tests.
 test.todo('simultaneous M11 activations must not replace an already-created code exchange');
 test.todo('Firestore emulator tests: opponents cannot read agency recognition protocols or private roster');
 
@@ -190,3 +191,5 @@ registerFlashDepartureCases({ test, assert, load, plain });
 registerContactDepartureCases({ test, assert, load, plain });
 
 registerIntelAvailabilityCases({ test, assert, load, plain });
+
+registerScanRoutingCases({ test, assert, load, plain });
