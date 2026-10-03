@@ -1,50 +1,34 @@
-name: Flash departure integration (no Firebase deployment)
+name: Flash departures and regressions (no deployment)
 on:
   push:
     branches: [feature/lot-06a-flash-departures]
+  pull_request:
+    branches: [feature/lot-05b2-departure-ui, main]
 permissions:
   contents: read
+concurrency:
+  group: flash-departures-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/lot-06a-flash-departures' &&
-      github.event.head_commit.message == 'build: apply lot06a Flash departure integration'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/lot-06a-flash-departures
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply exact bounded edits to this feature branch only
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check changed code syntax
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --check tools/integrate-lot06a.mjs
-          node tools/integrate-lot06a.mjs
           node --check functions/index.js
           node --check functions/lib/flash-departures.js
           node --check functions/lib/departures.js
           node --check public/departures.js
-          git diff --check
-      - name: Test the actual handlers and modules using local doubles
+          node --check tests/flash-departure-cases.mjs
+      - name: Test actual handlers and UI using local doubles
         run: |
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs > /tmp/flash-departures-tests.log 2>&1 || { cat /tmp/flash-departures-tests.log; exit 1; }
           grep -E '^# Subtest: Flash departure|^# tests |^# pass |^# fail |^# todo ' /tmp/flash-departures-tests.log
-      - name: Save tested integration on this branch only
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git add functions/index.js functions/lib/departures.js public/departures.js tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md
-          git diff --cached --stat
-          git commit -m "feat(flash): wire verified departure reconciliation without resetting codes or time"
-          git push origin HEAD:refs/heads/feature/lot-06a-flash-departures
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
