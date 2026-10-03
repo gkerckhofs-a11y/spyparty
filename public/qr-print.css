@@ -1,0 +1,44 @@
+/* Standalone print tool. No remote fonts, images or third-party styles. */
+* { box-sizing: border-box; }
+body { margin: 0; background: #edf0f2; color: #111; font-family: Arial, sans-serif; }
+.controls { max-width: 920px; margin: 24px auto; padding: 28px; background: white; border-top: 5px solid #252b35; border-radius: 6px; line-height: 1.5; }
+h1 { font-size: 1.7rem; margin-top: .2rem; }
+.controls label, .controls select, .controls input[type=file] { display: block; margin: 10px 0; }
+.controls select { padding: 10px; width: 100%; max-width: 100%; }
+.controls fieldset { margin-top: 18px; border: 1px solid #adb5bf; }
+.controls .location-choice, .controls .confirmation { display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
+.controls input[type=checkbox] { flex: 0 0 auto; width: 18px; height: 18px; margin: 3px 0; }
+.buttons { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+button { border: 1px solid #283345; background: #fff; color: #111; padding: 12px 16px; font-weight: bold; cursor: pointer; }
+#printGo { background: #283345; color: white; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #ba6800; outline-offset: 3px; }
+.warning { padding: 12px; border-left: 4px solid #996800; background: #fff8e7; }
+.print-help { font-size: .92rem; }
+#printSheets { overflow-x: auto; padding: 12px 0 32px; }
+.print-sheet { background: #fff; margin: 20px auto; box-shadow: 0 2px 14px #0002; overflow: hidden; }
+.print-sheet.a6 { width: 105mm; height: 148mm; }
+.print-sheet.a4 { width: 210mm; height: 296mm; display: grid; grid-template-columns: 105mm 105mm; grid-template-rows: 148mm 148mm; align-content: start; }
+.qr-card { width: 105mm; height: 148mm; padding: 7mm; display: grid; grid-template-rows: 7mm 5mm 28mm 72mm 10mm 12mm; text-align: center; position: relative; }
+.qr-card::after { content: ""; position: absolute; inset: 3mm; border: .25mm solid #111; pointer-events: none; }
+.wordmark { font-family: Georgia, serif; font-size: 16pt; font-weight: bold; letter-spacing: .5pt; }
+.eyebrow { font-size: 8pt; letter-spacing: 1pt; font-weight: bold; }
+.location-name { margin: 0; align-self: center; overflow-wrap: anywhere; font-family: Georgia, serif; font-size: 19pt; line-height: 1.1; }
+.location-name.long { font-size: 12pt; line-height: 1.15; }
+.qr-symbol { display: block; width: 72mm; height: 72mm; justify-self: center; align-self: center; }
+.scan-instruction { font-size: 8pt; line-height: 1.25; white-space: pre-line; margin: 1.5mm 0 0; }
+.print-reference { font-family: Arial, sans-serif; font-size: 6.5pt; line-height: 1.2; overflow-wrap: anywhere; margin: 2mm 0 0; align-self: start; }
+.print-blocked { display: none; }
+@media screen and (max-width: 480px) { .controls { margin: 10px; padding: 18px; } }
+@media print {
+  html, body, main { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .controls { display: none !important; }
+  #printSheets { display: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .print-blocked { display: block; padding: 12mm; font-size: 14pt; }
+  body.print-ready #printSheets { display: block !important; }
+  body.print-ready .print-blocked { display: none !important; }
+  .print-sheet { box-shadow: none !important; margin: 0 !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; }
+  .print-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .qr-card { break-inside: avoid; }
+  .qr-symbol { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
