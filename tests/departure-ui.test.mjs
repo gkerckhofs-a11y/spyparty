@@ -182,3 +182,22 @@ test('departure UI wiring: script loads before app and both controls are mounted
   assert.ok(app.includes('SpyDepartures.mountOrganizer(')); assert.ok(app.includes('SpyDepartures.mountPlayer('));
   assert.ok(app.includes('SpyDepartures.resumeWarning(')); assert.ok(app.includes('SpyDepartures.isPermissionDenied('));
 });
+
+
+test('departure UI: pending confirmed retry survives access-loss screen before a lost reply',async()=>{
+  const h=setup(); const d=deferred(); h.respond(()=>d.promise); const controls=h.api.mountPlayer(h.deps);
+  const request=h.node('departureLeave').onclick();
+  h.api.renderClosed({host:h.host,message:'Accès modifié',status:'ACCESS_LOST'});
+  assert.equal(controls.restorePendingTo(h.host),true);
+  d.reject(error('unavailable')); await request;
+  assert.equal(h.node('departureLeave').disabled,false);
+  h.respond(async(_,data)=>result(data,'LEFT')); await h.node('departureLeave').onclick();
+  assert.deepEqual(h.requests[0],h.requests[1]); assert.equal(h.exits[0].status,'LEFT');
+  assert.equal(controls.restorePendingTo(h.host),false);
+});
+test('departure UI: idle or disposed controls never restore a departure button after access loss',()=>{
+  const h=setup(); const controls=h.api.mountPlayer(h.deps);
+  h.api.renderClosed({host:h.host,message:'Accès modifié',status:'ACCESS_LOST'});
+  assert.equal(controls.restorePendingTo(h.host),false); controls.dispose();
+  assert.equal(controls.restorePendingTo(h.host),false);
+});

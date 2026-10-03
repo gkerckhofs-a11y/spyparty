@@ -3813,6 +3813,8 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     currentAgencyMissions = {};
     currentScores = {};
     SpyDepartures.renderClosed({ host: app, message, status });
+    // A permission event can precede a lost callable reply: keep only its confirmed retry.
+    departureControls?.restorePendingTo(app);
   };
   // Gate queued callbacks so a stale snapshot cannot rebuild a closed terminal.
   const watch = (ref, next) => ref.onSnapshot(snap => {

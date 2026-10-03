@@ -153,7 +153,16 @@
         }
       } finally { busy = false; refresh(); }
     };
-    return Object.freeze({ refresh, dispose() { disposed = true; refresh(); } });
+    return Object.freeze({ refresh,
+      restorePendingTo(host) {
+        if (!pending || disposed || !host) return false;
+        card.open = true;
+        (host.querySelector?.(".wrap") || host).appendChild(card);
+        refresh();
+        return true;
+      },
+      dispose() { disposed = true; refresh(); }
+    });
   }
   function renderClosed({ host, message, status }) {
     const shell = el("div", undefined, "shell"); const wrap = el("div", undefined, "wrap narrow");
