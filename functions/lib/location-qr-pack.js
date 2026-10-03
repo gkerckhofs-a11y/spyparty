@@ -60,7 +60,7 @@ function normalizeManifest(value) {
       !Array.isArray(value.credentials) || value.credentials.length !== 10) fail();
   const credentials = value.credentials.map(row => {
     fields(row, ["schemaVersion", "locationId", "enabled", "sha256"]);
-    if (row.schemaVersion !== 1 || row.enabled !== true || !IDS.includes(row.locationId) || !HASH.test(row.sha256)) fail();
+    if (row.schemaVersion !== 1 || row.enabled !== true || !IDS.includes(row.locationId) || typeof row.sha256 !== "string" || !HASH.test(row.sha256)) fail();
     return { schemaVersion: 1, locationId: row.locationId, enabled: true, sha256: row.sha256 };
   }).sort((a, b) => a.locationId.localeCompare(b.locationId));
   if (new Set(credentials.map(r => r.locationId)).size !== 10 || new Set(credentials.map(r => r.sha256)).size !== 10) fail();
@@ -73,7 +73,7 @@ function toManifest(pack) {
   const d = descriptor(pack.descriptor), names = new Map(d.locations.map(r => [r.locationId, r.name]));
   const credentials = pack.entries.map(row => {
     fields(row, ["locationId", "name", "token", "url"]);
-    if (!TOKEN.test(row.token) || names.get(row.locationId) !== row.name || row.url !== qrUrl(d.baseUrl, row.locationId, row.token)) fail();
+    if (typeof row.token !== "string" || !TOKEN.test(row.token) || names.get(row.locationId) !== row.name || row.url !== qrUrl(d.baseUrl, row.locationId, row.token)) fail();
     return { schemaVersion: 1, locationId: row.locationId, enabled: true, sha256: sha(row.token) };
   });
   return normalizeManifest({ schemaVersion: 1, projectId: d.projectId, setId: setId(pack.setId), catalogueSha256: d.catalogueSha256, credentials });

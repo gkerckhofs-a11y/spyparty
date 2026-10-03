@@ -9394,3 +9394,16 @@ exports.getScanMissionChoices = onCall(async request => {
 
 // Lot 08a: only read private QR-set configuration; no provisioning/deployment.
 const locationProof = locationProofSupport.createLocationProof({ db, HttpsError });
+
+
+// Lot 08b1: no set is installed on module load. The server gate is off by default.
+const qrProvisioning = require("./lib/location-qr-provisioning").createQrProvisioning({
+  db, Timestamp, HttpsError,
+  getProjectId: () => {
+    // Populated by the Firebase runtime; never taken from the client's request.
+    try { return JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId; }
+    catch (_) { return undefined; }
+  }
+});
+exports.getLocationQrPreparation = onCall(qrProvisioning.preparation);
+exports.installLocationQrSet = onCall(qrProvisioning.install);
