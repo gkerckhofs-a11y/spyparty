@@ -88,3 +88,18 @@ Cas couverts : 35 fiches / 32 inscrites, indépendance du verrouillage et du ré
 - L'état ne remplace pas un journal complet : conserver les événements de départ/réintégration lors de l'intégration.
 
 **Prochaine passe : lot 03 uniquement, raccordement du modèle à l'inscription selon les cartes et aux nouvelles sessions, divisible au besoin. Aucun code de cette feuille de route n'est déployé dans `spy-party-b48ad`.**
+
+
+## Lot 03a — inscription préparée raccordée, mode expérimental uniquement
+
+Le moteur appelle maintenant functions/lib/registration.js depuis createSession et claimAgent. Création opt-in via participationMode: EXPLICIT_V1 (organisateur) ; aucun bouton d'activation n'est encore fourni. Par défaut, et pour les anciennes sessions sans ce champ, le comportement historique est conservé sans migration automatique.
+
+La création initialise toutes les fiches préparées à NOT_JOINED. Le premier claim vérifié les passe à ACTIVE dans une transaction qui relit session, runtime, carte et fiche. Seuls participation, uid et claimedAt sont écrits. Une reprise par le même terminal ne crée pas de nouvelle inscription et ne relance pas de chrono. Un terminal détaché d'un participant actif nécessite une récupération contrôlée (lot 04), pas une place rendue libre. Une démission ou un retrait ne peut pas être annulé par un scan.
+
+Les inscriptions nouvelles sont refusées pendant la pause, après FINISHED et lorsque registrationOpen n'est pas true. Le terminal déjà propriétaire peut relire sa fiche dans ces cas, sans écrire. Les cartes non préparées sont volontairement refusées en mode expérimental : il n'y a aucun remplacement de place dans ce chemin. Le mode historique n'est pas modifié.
+
+Tests : nouveaux cas exercés via les vrais handlers createSession/claimAgent et des doublures Firestore locales, dont 35 fiches et 32 claims. Les résultats exacts sont consignés dans la PR après lecture des logs. Les doubles appels concurrents et les autorisations Firestore réelles nécessitent l'émulateur ; les tests séquentiels ne les prouvent pas.
+
+**Ce sous-lot n'active pas la V2 complète.** playerCount et distribution restent les places préparées. Full Cell, autres collectives, prorata, UI et règles inter-agences ne sont pas encore raccordés au comptage explicite. Ne pas utiliser ce mode pour un événement. Aucun déploiement ni migration de production.
+
+Prochaine passe : **03b seulement**, admission des cartes non présélectionnées, capacité globale et initialisation/liaison des parcours et renseignements sans voler une fiche existante. Ne pas annoncer 03 terminé avant ce raccordement. Les opérations collectives et dépendances restent dans les lots 05/06.
