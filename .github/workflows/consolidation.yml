@@ -6,7 +6,8 @@ permissions:
   contents: read
 jobs:
   snapshot:
-    if: github.event.head_commit.message == 'chore: prepare private code-only review snapshot for local consolidation tests'
+    if: >-
+      github.event.head_commit.message == 'chore: prepare private code-only review snapshot for local consolidation tests'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
