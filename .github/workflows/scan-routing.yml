@@ -9,7 +9,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/feature/lot-07-scan-routing' &&
-      github.event.head_commit.message == 'build: apply lot07 selected mission scan integration'
+      github.event.head_commit.message == 'build: verify lot07 selected mission scan integration'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -23,13 +23,15 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply verified edits to this feature branch only
+      - name: Apply and finalize verified edits on this branch only
         env:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           node --check tools/integrate-lot07.mjs
           node tools/integrate-lot07.mjs
+          node --check tools/finalize-lot07.mjs
+          node tools/finalize-lot07.mjs
           node --check functions/index.js
           node --check functions/lib/scan-routing.js
           node --check public/app.js
@@ -43,8 +45,8 @@ jobs:
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git add functions/index.js public/app.js public/index.html tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md
+          git add functions/index.js public/app.js public/index.html tests/runtime.test.mjs tests/scan-routing-cases.mjs tests/scan-routing-ui.test.mjs docs/LOTS_IMPLEMENTATION.md
           git diff --cached --stat
-          git commit -m "feat(scan): wire tested mission selection without cross-mission fallthrough"
+          git commit -m "feat(scan): wire verified mission isolation and QR chooser after regressions"
           git push origin HEAD:refs/heads/feature/lot-07-scan-routing
           echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
