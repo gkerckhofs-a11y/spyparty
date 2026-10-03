@@ -151,9 +151,9 @@ export function registerDeadDropAwardCases({ test, assert, load, plain }) {
   test('Dead Drop prorata: historical M03 still follows its unweighted path with no new receipt',async()=>{
     const h=fixture(8,true);await h.scan();assert.equal(h.store.get(pp('p0')).score,55);assert.equal(h.store.get(root+'/scores/SIS').score,190);assert.equal(h.store.has(receipt('p0')),false);
   });
-  test('Dead Drop prorata: other personal rewards still use their existing calculation in this bounded lot',async()=>{
-    const h=fixture(),p=h.store.get(pp('p0'));p.missionRoute08=['M01','M06'];p.activeMissionIds=['M06'];p.missions.M03.status='LOCKED';p.missions.M06={status:'ACTIVE'};
-    h.h.MISSION.M06.pointsAgent=40;await h.h.completePersonalMission(sid,'p0','M06');
+  test('Dead Drop prorata: M04 remains on its prior calculation while M03 and M06 are integrated',async()=>{
+    const h=fixture(),p=h.store.get(pp('p0'));p.missionRoute08=['M01','M04'];p.activeMissionIds=['M04'];p.missions.M03.status='LOCKED';p.missions.M04={status:'ACTIVE'};
+    h.h.MISSION.M04.pointsAgent=40;await h.h.completePersonalMission(sid,'p0','M04');
     assert.equal(h.store.get(root+'/scores/SIS').score,190);assert.equal(h.store.get(pp('p0')).score,55);assert.equal(h.store.has(receipt('p0')),false);
   });
 }
