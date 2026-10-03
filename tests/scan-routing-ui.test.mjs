@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const ui=fs.readFileSync(new URL('../public/scan-routing.js',import.meta.url),'utf8');
+const locationQrSource=fs.readFileSync(new URL('../public/location-qr.js',import.meta.url),'utf8');
 function extract(a,b){const start=app.indexOf(a),end=app.indexOf(b,start);assert.ok(start>=0&&end>start);return app.slice(start,end);}
 const processSource=extract('async function processScannedLocation(','async function openQrScanner(');
 const renderSource=extract('async function renderLocation(','function renderOperationScreen(');
@@ -20,6 +21,7 @@ function fixture(){
     renderOperationScreen:(...args)=>operations.push(args),playerTerminalUrl:()=>'/return',
     SpyScanRouting:{showChoices:options=>choices.push(options)},
     call:name=>async data=>{requests.push({name,data:plain(data)});return respond(name,data);}});
+  vm.runInContext(locationQrSource,context);
   vm.runInContext(processSource+'\n'+renderSource,context);
   return{context,requests,operations,choices,errors,loads,respond:fn=>{respond=fn;}};
 }
@@ -66,10 +68,12 @@ test('Scan UI: choices for a different identity are rejected instead of rendered
 test('Scan UI: missing identity prevents in-app location submission',async()=>{
   const h=fixture();h.context.currentPlayer=null;await h.context.processScannedLocation('D03');assert.equal(h.requests.length,0);
 });
-test('Scan UI: manual and camera decoding both forward the immutable opening context',()=>{
+test('Scan UI: camera decoding forwards the immutable opening context without manual location input',()=>{
   const scanner=extract('async function openQrScanner(','async function runOrganizer(');
   assert.match(scanner,/const scanContext = Object.freeze/);
-  assert.equal((scanner.match(/processScannedLocation\(loc, scanContext\)/g)||[]).length,2);
+  assert.equal((scanner.match(/processScannedLocation\(loc, scanContext\)/g)||[]).length,1);
+  assert.ok(!scanner.includes("parseLocationQr(manual.value)"));
+  assert.ok(!scanner.includes("VALIDER LE POINT"));
 });
 test('Scan UI: the obsolete window-load validator no longer makes a parallel token-only request',async()=>{
   const old=extract('async function handleDirectLocation08_() {','window.addEventListener("load",');
@@ -101,7 +105,7 @@ test('Scan chooser: mission labels are text, not executable markup',()=>{
 test('Scan UI wiring: chooser loads before app.js; no QR generation or lower navigation change',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   assert.ok(html.includes('src="/scan-routing.js"'));assert.ok(html.indexOf('src="/scan-routing.js"')<html.indexOf('src="/app.js"'));
-  const links=app.match(/const result = await call\("scanLocation"\)\(\{ sessionId, playerId, locationId, missionId: selectedMissionId \}\)/g)||[];
+  const links=app.match(/const result = await call\("scanLocation"\)\(\{ sessionId, playerId, \.\.\.scanFields, missionId: selectedMissionId \}\)/g)||[];
   assert.equal(links.length,1);
 });
 

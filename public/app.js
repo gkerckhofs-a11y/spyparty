@@ -72,6 +72,7 @@ const AGENCY_IDS = ["M02", "M10", "M15", "M11", "M12"];
 
 const app = document.getElementById("app");
 
+let locationQrEntry = SpyLocationQr.takeEntry();
 const qs = new URLSearchParams(location.search);
 const organizerMode = qs.get("organizer") === "1" || qs.get("org") === "1";
 const tokenFromUrl = qs.get("t");
@@ -1930,15 +1931,7 @@ function switchTab(tab) {
 }
 
 function parseLocationQr(rawValue) {
-  const raw = String(rawValue || "").trim();
-  if (/^D\d{2}$/i.test(raw)) return raw.toUpperCase();
-  try {
-    const url = new URL(raw, location.origin);
-    const loc = String(url.searchParams.get("loc") || "").trim().toUpperCase();
-    if (/^D\d{2}$/.test(loc)) return loc;
-  } catch (_) {}
-  const match = raw.match(/(?:^|[?&=/])(?:loc=)?(D\d{2})(?:$|[&#/])/i);
-  return match ? match[1].toUpperCase() : "";
+  return SpyLocationQr.parse(rawValue, location.origin);
 }
 
 function parseAgentQr(rawValue) {
@@ -2003,16 +1996,19 @@ function closeQrScanner() {
   if (modal) modal.remove();
 }
 
-async function processScannedLocation(locationId, scanContext = null) {
+async function processScannedLocation(locationScan, scanContext = null) {
   if (locationScanPending || !currentPlayer || !currentPlayerSessionId || !currentPlayerId) return;
   if (scanContext && (scanContext.generation !== qrScanGeneration ||
       scanContext.sessionId !== currentPlayerSessionId || scanContext.playerId !== currentPlayerId)) return;
+  let scanFields;
+  try { scanFields = SpyLocationQr.fields(locationScan); }
+  catch (_) { missionMessage("QR de lieu invalide. Scannez le QR complet.", "error"); return; }
   const sessionId = currentPlayerSessionId, playerId = currentPlayerId, player = currentPlayer;
   const missionId = scanContext?.missionId || "";
   locationScanPending = true;
   closeQrScanner();
   stopPlayerListeners();
-  try { await renderLocation(sessionId, playerId, player, locationId, missionId); }
+  try { await renderLocation(sessionId, playerId, player, scanFields, missionId); }
   finally { locationScanPending = false; }
 }
 
@@ -2046,11 +2042,13 @@ async function openQrScanner(contextMissionId = "") {
         <div class="qr-reticle"></div>
       </div>
       <div id="qrScannerStatus" class="notice compact">Initialisation de la caméra…</div>
-      <div class="mission-form qr-manual">
-        <label class="eyebrow">${agentMode ? "SECOURS · LIEN OU TOKEN DE LA CARTE" : "SECOURS · CODE DU POINT"}</label>
-        <input id="qrManualLocation" class="input compact-input" placeholder="${agentMode ? "Collez le lien QR de l'agent" : "Ex. D03"}" autocomplete="off" autocapitalize="characters">
-        <button id="qrManualSubmit" class="button" type="button">${agentMode ? "VALIDER LA CARTE" : "VALIDER LE POINT"}</button>
-      </div>
+      ${agentMode ? `
+        <div class="mission-form qr-manual">
+          <label class="eyebrow">SECOURS · LIEN OU TOKEN DE LA CARTE</label>
+          <input id="qrManualLocation" class="input compact-input" placeholder="Collez le lien QR de l'agent" autocomplete="off" autocapitalize="none">
+          <button id="qrManualSubmit" class="button" type="button">VALIDER LA CARTE</button>
+        </div>
+      ` : ""}
       ${agentMode ? `
         <div class="mission-form">
           <button
@@ -2080,24 +2078,16 @@ async function openQrScanner(contextMissionId = "") {
     if (event.target === modal) closeQrScanner();
   };
 
+  // Only the separate agent-card fallback remains. No location text-entry path.
   const manual = document.getElementById("qrManualLocation");
   const manualSubmit = document.getElementById("qrManualSubmit");
-  manualSubmit.onclick = () => {
-    if (agentMode) {
-      const token = parseAgentQr(manual.value);
-      if (!token) {
-        document.getElementById("qrScannerStatus").innerHTML = "<strong>Carte non reconnue.</strong> Collez le lien complet du QR ou son token.";
-        return;
-      }
-      processScannedAgent(token);
+  if (agentMode && manual && manualSubmit) manualSubmit.onclick = () => {
+    const token = parseAgentQr(manual.value);
+    if (!token) {
+      document.getElementById("qrScannerStatus").innerHTML = "<strong>Carte non reconnue.</strong> Collez le lien complet de la carte.";
       return;
     }
-    const loc = parseLocationQr(manual.value);
-    if (!loc) {
-      document.getElementById("qrScannerStatus").innerHTML = "<strong>Code non reconnu.</strong> Entrez par exemple D01.";
-      return;
-    }
-    processScannedLocation(loc, scanContext);
+    processScannedAgent(token);
   };
 
   if (agentMode) {
@@ -2196,18 +2186,20 @@ async function openQrScanner(contextMissionId = "") {
       return;
     }
 
-    qrScannerStream =
-      await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: {
-            ideal: "environment"
-          }
-        },
-        audio: false
-      });
-
-    video.srcObject = qrScannerStream;
+    const openedStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }, audio: false
+    });
+    if (scanContext.generation !== qrScanGeneration) {
+      openedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    qrScannerStream = openedStream;
+    video.srcObject = openedStream;
     await video.play();
+    if (scanContext.generation !== qrScanGeneration) {
+      openedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
 
     // Optimisation pour les petits QR des cartes agents.
     if (agentMode) {
@@ -2269,7 +2261,7 @@ async function openQrScanner(contextMissionId = "") {
       );
 
     const processRaw = async raw => {
-      if (!raw) return false;
+      if (!raw || scanContext.generation !== qrScanGeneration) return false;
 
       if (agentMode) {
         const token =
@@ -2301,7 +2293,7 @@ async function openQrScanner(contextMissionId = "") {
       }
 
       status.innerHTML =
-        `<strong>${esc(loc)} détecté.</strong> Connexion au point…`;
+        `<strong>${esc(loc.locationId)} détecté.</strong> Connexion au point…`;
 
       await processScannedLocation(loc, scanContext);
       return true;
@@ -3450,6 +3442,7 @@ function attachOrganizerSession(sessionId) {
 
 async function runPlayer() {
   stopPlayerListeners();
+  if (locationQrEntry.error) { renderPlayerError(locationQrEntry.error); return; }
   await signInPlayer();
 
   let storedToken = localStorage.getItem("SPY_AGENT_TOKEN") || "";
@@ -3580,7 +3573,9 @@ async function runPlayer() {
     localStorage.setItem("SPY_AGENT_TOKEN", token);
 
     if (locationFromUrl) {
-      await renderLocation(sessionId, playerId, player, locationFromUrl);
+      const scannedLocation = locationQrEntry.scan || locationFromUrl;
+      locationQrEntry = { scan: null, error: null };
+      await renderLocation(sessionId, playerId, player, scannedLocation);
     } else {
       renderPlayerTerminal(sessionId, playerId, player);
     }
@@ -4576,7 +4571,7 @@ async function handleNotificationAction(event) {
   }
 }
 
-async function renderLocation(sessionId, playerId, player, locationId, selectedMissionId = "") {
+async function renderLocation(sessionId, playerId, player, locationScan, selectedMissionId = "") {
   const generation = ++locationRenderGeneration;
   if (typeof disposeDepartureTerminal === "function") disposeDepartureTerminal();
   currentPlayer = player;
@@ -4584,20 +4579,22 @@ async function renderLocation(sessionId, playerId, player, locationId, selectedM
   currentPlayerId = playerId;
   stopPlayerListeners();
   applyPlayerVisuals(player);
-  renderLoading(selectedMissionId ? `Validation du point ${locationId} pour ${selectedMissionId}…` : "Choix de la mission…");
   try {
+    const scanFields = SpyLocationQr.fields(locationScan);
+    const locationId = scanFields.locationId;
+    renderLoading(selectedMissionId ? `Validation du point ${locationId} pour ${selectedMissionId}…` : "Choix de la mission…");
     if (!selectedMissionId) {
-      const response = await call("getScanMissionChoices")({ sessionId, playerId, locationId });
+      const response = await call("getScanMissionChoices")({ sessionId, playerId, ...scanFields });
       if (generation !== locationRenderGeneration) return;
       const data = response.data || {};
       if (data.sessionId !== sessionId || data.playerId !== playerId || data.locationId !== locationId || !Array.isArray(data.choices)) throw new Error("Choix de mission non confirmé. Revenez au terminal.");
       SpyScanRouting.showChoices({ host: app, locationId, choices: data.choices,
         returnUrl: playerTerminalUrl(activeAgentToken, "missions"), errorText,
         onSelect: missionId => generation === locationRenderGeneration
-          ? renderLocation(sessionId, playerId, player, locationId, missionId) : undefined });
+          ? renderLocation(sessionId, playerId, player, scanFields, missionId) : undefined });
       return;
     }
-    const result = await call("scanLocation")({ sessionId, playerId, locationId, missionId: selectedMissionId });
+    const result = await call("scanLocation")({ sessionId, playerId, ...scanFields, missionId: selectedMissionId });
     if (generation !== locationRenderGeneration) return;
     if (result.data?.operation?.missionId !== selectedMissionId) throw new Error("Le serveur n'a pas confirmé la mission choisie. Revenez au terminal.");
     renderOperationScreen(sessionId, playerId, player, result.data.location || { id: locationId }, result.data.operation);
