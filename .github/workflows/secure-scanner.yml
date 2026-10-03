@@ -1,0 +1,51 @@
+name: Secure scanner integration (no Firebase deployment)
+on:
+  push:
+    branches: [feature/lot-08b2-secure-scanner]
+permissions:
+  contents: read
+jobs:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/lot-08b2-secure-scanner' &&
+      github.event.head_commit.message == 'build: integrate lot08b2 private QR transport and camera-only locations'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: feature/lot-08b2-secure-scanner
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Integrate exact client edits on this feature branch only
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node --check tools/integrate-lot08b2.mjs
+          node tools/integrate-lot08b2.mjs
+          node --check public/app.js
+          node --check public/location-qr.js
+          node --check tests/location-qr-client.test.mjs
+          node --check tests/secure-scanner-ui.test.mjs
+          git diff --check
+          git diff --exit-code -- functions firestore.rules firebase.json .firebaserc data
+      - name: Test real client functions and existing backend with browser and Firebase doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs > /tmp/secure-scanner-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/secure-scanner-tests.log; tail -12 /tmp/secure-scanner-tests.log; exit 1; }
+          grep -E '^# Subtest: Location QR client|^# Subtest: Secure scanner|^# tests |^# pass |^# fail |^# todo ' /tmp/secure-scanner-tests.log
+      - name: Save only tested integration on this feature branch
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git add public/app.js public/index.html tests/scan-routing-ui.test.mjs docs/LOTS_IMPLEMENTATION.md
+          git diff --cached --stat
+          git commit -m "feat(scanner): wire verified proof transport and remove manual location entry"
+          git push origin HEAD:refs/heads/feature/lot-08b2-secure-scanner
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
