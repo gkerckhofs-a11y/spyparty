@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { registerFlexibleRegistrationCases } from './flexible-registration-cases.mjs';
 const require = createRequire(import.meta.url);
 const { transitionParticipation, summarizeParticipants } = require('../functions/lib/participation');
 
@@ -72,7 +73,7 @@ export function registerRegistrationCases({ test, assert, load, plain }) {
     await assert.rejects(h.context.exports.createSession({ auth: { uid: 'u', token: {} }, data: { playerCount: 35, participationMode: mode } }), errorCode('permission-denied'));
     assert.equal(h.writes.length, 0);
   });
-  test('registration API: first scan changes only uid, claimedAt and participation', async () => {
+  test('registration API: first scan preserves dossier and records participation, counters and join', async () => {
     const h = await prepare();
     const before = plain(h.store.get(playerPath('SIS-1')));
     const result = await claim(h);
@@ -82,8 +83,10 @@ export function registerRegistrationCases({ test, assert, load, plain }) {
     const after = plain(h.store.get(playerPath('SIS-1')));
     for (const k of ['uid', 'claimedAt', 'participation']) { delete before[k]; delete after[k]; }
     assert.deepEqual(after, before);
-    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes.length, 3);
     assert.equal(h.writes[0].path, playerPath('SIS-1'));
+    assert.equal(h.writes[1].path, sessionPath);
+    assert.equal(h.writes[2].path, sessionPath + '/registrationEvents/JOIN-SIS-1');
   });
   test('registration API: 32 actual claims among 35 prepared cards count exactly 32', async () => {
     const h = await prepare();
@@ -149,10 +152,12 @@ export function registerRegistrationCases({ test, assert, load, plain }) {
     await assert.rejects(claim(h), errorCode('failed-precondition'));
     assert.equal(h.writes.length, 0);
   });
-  test('registration API: not-yet-supported unprepared card never steals a slot', async () => {
+  test('registration API: newly supported unprepared card never steals a slot', async () => {
     const h = await prepare(); const before = plain(participantRows(h));
-    await assert.rejects(claim(h, 'SIS-12'), errorCode('failed-precondition'));
-    assert.deepEqual(plain(participantRows(h)), before); assert.equal(h.writes.length, 0);
+    const result = await claim(h, 'SIS-12');
+    assert.equal(result.player.participation.status, 'ACTIVE');
+    assert.deepEqual(plain(participantRows(h).filter(p => p.id !== 'SIS-12')), before);
+    assert.equal(participantRows(h).length, 36);
   });
   test('registration API: client state, clock and uid are ignored', async () => {
     const h = await prepare(); const r = await claim(h, 'SIS-1', 'phone-1', { uid: 'forged', participation: { status: 'ACTIVE' }, atMs: 999999999, score: 100000 });
@@ -178,4 +183,6 @@ export function registerRegistrationCases({ test, assert, load, plain }) {
       assert.equal(h.writes.length, 0);
     });
   }
+  registerFlexibleRegistrationCases({ test, assert, prepare, fixture, claim, participantRows, sessionPath, playerPath, plain });
+
 }

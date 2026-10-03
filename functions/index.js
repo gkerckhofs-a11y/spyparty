@@ -5029,17 +5029,18 @@ function safeIntelNetworkSummary(network) {
 exports.createSession = onCall(async request => {
   await refreshMissionConfig();
   requireOrganizer(request);
-  // Lot 03a: opt-in only; existing/default sessions keep the legacy flow.
-  let registrationFields;
-  try {
-    registrationFields = registration.creationFields(request.data || {}, Timestamp.now().toMillis());
-  } catch (_) {
-    throw new HttpsError("invalid-argument", "Mode d'inscription non pris en charge.");
-  }
-
   const playerCount = Number(request.data && request.data.playerCount);
   const configSnap = await db.collection("config").doc("app").get();
   const appConfig = configSnap.exists ? configSnap.data() : {};
+  // Lot 03b: opt-in only; existing/default sessions keep the legacy flow.
+  let registrationFields;
+  try {
+    registrationFields = registration.creationFields(request.data || {}, Timestamp.now().toMillis(), appConfig);
+  } catch (_) {
+    throw new HttpsError("invalid-argument", "Mode ou capacité d'inscription non pris en charge.");
+  }
+
+
   const distribution = distributionFor(
     playerCount,
     appConfig.minPlayers || 12,
@@ -5711,7 +5712,8 @@ exports.claimAgent = onCall(async request => {
 
   if (registration.hasExplicitMode(session)) {
     player = await registration.claimPreparedParticipant({
-      db, sessionId, playerId, uid: request.auth.uid, token, Timestamp, HttpsError
+      db, sessionId, playerId, uid: request.auth.uid, token, Timestamp, HttpsError,
+      normalizePlayerMissions, canonicalAgentCode
     });
   } else if (directSnap.exists) {
 
