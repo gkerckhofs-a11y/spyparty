@@ -65,7 +65,7 @@
         history.replaceState(history.state, "", url.pathname + url.search);
       }
       return { scan, error: scan ? null : INVALID };
-    } catch (_) { return { scan: null, error: "Impossible d'ouvrir ce QR en sécurité. Revenez au terminal puis rescannnez le QR." }; }
+    } catch (_) { return { scan: null, error: "Impossible d'ouvrir ce QR en sécurité. Revenez au terminal puis rescannez le QR." }; }
   }
   let incoming = captureEntry(root.location, root.history);
   function takeEntry() {
