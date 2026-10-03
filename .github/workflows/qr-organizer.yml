@@ -1,0 +1,51 @@
+name: QR organizer integration (no Firebase deployment)
+on:
+  push:
+    branches: [feature/lot-08b3a-qr-organizer]
+permissions:
+  contents: read
+jobs:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/lot-08b3a-qr-organizer' &&
+      github.event.head_commit.message == 'build: integrate lot08b3a QR organizer panel after tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: feature/lot-08b3a-qr-organizer
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Apply exact organizer-only integration
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node --check tools/integrate-lot08b3a.mjs
+          node tools/integrate-lot08b3a.mjs
+          node --check public/app.js
+          node --check public/qr-pack-client.js
+          node --check public/qr-organizer.js
+          node --check tests/qr-organizer.test.mjs
+          git diff --check
+          git diff --exit-code -- functions firestore.rules firebase.json .firebaserc data
+      - name: Test actual QR workflow and existing regressions with local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs > /tmp/qr-organizer-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/qr-organizer-tests.log; tail -12 /tmp/qr-organizer-tests.log; exit 1; }
+          grep -E '^# Subtest: QR admin|^# Subtest: QR browser pack|^# tests |^# pass |^# fail |^# todo ' /tmp/qr-organizer-tests.log
+      - name: Save tested integration on this branch only
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git add public/app.js public/index.html .gitignore docs/LOTS_IMPLEMENTATION.md
+          git diff --cached --stat
+          git commit -m "feat(qr-admin): wire verified organizer preparation and confirmed installation panel"
+          git push origin HEAD:refs/heads/feature/lot-08b3a-qr-organizer
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
