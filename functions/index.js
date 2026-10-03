@@ -1120,7 +1120,12 @@ async function completePersonalMission(sessionId, playerId, missionId, patch = {
     throw new HttpsError("invalid-argument", "Mission personnelle inconnue.");
   }
 
-  // Lot 09a: only M03 in explicit sessions. Legacy and all other rewards stay below.
+  // Lot 09b: no generic M06 payment without its recorded visit and answer.
+  if (missionId === "M06") {
+    const resolved = await submitNumbersStationAnswer({ sessionId, playerId, actorUid: actor.uid, answer: patch.lastInput });
+    if (resolved.handled) return resolved;
+  }
+  // Lot 09a: M03 keeps its existing atomic award path.
   if (missionId === "M03") {
     const awarded = await deadDropAward.complete({ sessionId, playerId,
       actorUid: actor.uid, locationId: patch.lastLocation });
@@ -7850,6 +7855,12 @@ exports.submitMissionAnswer = onCall(async request => {
   await getActiveSession(sessionId, true);
   const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
 
+  if (missionId === "M06") {
+    const resolved = await submitNumbersStationAnswer({ sessionId, playerId,
+      actorUid: request.auth.uid, answer: request.data?.answer });
+    if (resolved.handled) return numbersStationResponse(resolved);
+  }
+
   if (missionId === "M11") {
 
     const expiration =
@@ -9446,3 +9457,43 @@ const deadDropAward = require("./lib/dead-drop-award").createDeadDropAward({
   db, Timestamp, HttpsError, getMission: () => MISSION.M03,
   normalizePlayerMissions, withMissionCompletion
 });
+
+
+// Lot 09b: M06 only. No new callable, migration, or change to M03/M04/M11.
+const numbersStationAward = require("./lib/numbers-station-award").createNumbersStationAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M06,
+  normalizePlayerMissions, withMissionCompletion, normalizeAnswer
+});
+async function submitNumbersStationAnswer(input) {
+  const result = await numbersStationAward.submit(input);
+  if (result.handled && result.status === "SUCCESS" && result.award) {
+    try {
+      await ensurePersonalTimedMissionStarted(input.sessionId, input.playerId);
+      result.nextMissionPending = false;
+    } catch (_) { result.nextMissionPending = true; }
+  }
+  return result;
+}
+function numbersStationResponse(result) {
+  const location = { id: result.locationId, name: result.locationId };
+  if (result.status === "FAIL") {
+    return { ok: true, status: "FAIL", message: "Code non reconnu. Vérifiez la transmission et réessayez.",
+      operation: operationBase("M06", location, { screenType: "ANSWER", tone: "error",
+        classification: "OPÉRATION EN COURS", stateLabel: "CODE REFUSÉ",
+        message: "Le code transmis n'est pas reconnu.",
+        instruction: "Reprenez la séquence avec la clé alphabétique puis essayez à nouveau.",
+        prompt: "Quelle ville est transmise par la station ?", answerEnabled: true,
+        transmission: "2 · 5 · 18 · 12 · 9 · 14", decoderHint: "1=A · 2=B · 3=C · … · 26=Z" }) };
+  }
+  const contribution = Number.isFinite(result.agencyPoints) ? Number(result.agencyPoints.toFixed(2)) : 0;
+  let instruction = result.historicalCompletion ? "Numbers Station était déjà accomplie. Aucun gain recalculé."
+    : result.alreadyComplete ? `Gain déjà enregistré : ${result.points} points personnels et ${contribution} points agence. Aucun nouveau versement.`
+    : `+${result.points} points personnels ajoutés à votre dossier. +${contribution} points agence (prorata appliqué à ce gain).`;
+  if (result.nextMissionPending) instruction += " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas.";
+  return { ok: true, status: "SUCCESS", alreadyComplete: !!result.alreadyComplete,
+    nextMissionPending: !!result.nextMissionPending,
+    message: result.alreadyComplete ? "Numbers Station déjà accomplie." : "Numbers Station accomplie.",
+    operation: operationBase("M06", location, { screenType: "SUCCESS", tone: "success", classification: "MISSION ACCOMPLIE",
+      stateLabel: "OBJECTIF VALIDÉ", message: result.alreadyComplete ? "Votre réussite est conservée." : "Le code transmis a été accepté par votre agence.",
+      instruction, intelReward: result.intelReward || null }) };
+}
