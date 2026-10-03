@@ -3057,6 +3057,13 @@ function renderOrganizerDashboard() {
   });
   organizerUnsubs.push(() => departureOrganizer?.dispose());
 
+  const qrOrganizer = SpyQrOrganizer.mount({
+    host: document.getElementById("cards").parentElement.parentElement,
+    call,
+    getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
+  });
+  organizerUnsubs.push(() => qrOrganizer?.dispose());
+
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();
     await auth.signOut();

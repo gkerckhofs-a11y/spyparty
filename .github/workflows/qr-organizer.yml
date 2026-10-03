@@ -1,0 +1,33 @@
+name: QR organizer and regressions (no deployment)
+on:
+  push:
+    branches: [feature/lot-08b3a-qr-organizer]
+  pull_request:
+    branches: [feature/lot-08b2-secure-scanner, main]
+permissions:
+  contents: read
+concurrency:
+  group: qr-organizer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check organizer code and test syntax
+        run: |
+          node --check public/app.js
+          node --check public/qr-pack-client.js
+          node --check public/qr-organizer.js
+          node --check tests/qr-organizer.test.mjs
+      - name: Test actual browser modules and existing server with local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs > /tmp/qr-organizer-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/qr-organizer-tests.log; tail -12 /tmp/qr-organizer-tests.log; exit 1; }
+          grep -E '^# Subtest: QR admin|^# Subtest: QR browser pack|^# tests |^# pass |^# fail |^# todo ' /tmp/qr-organizer-tests.log

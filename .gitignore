@@ -32,3 +32,6 @@ spy_party_firebase_mission_flow_build_*/
 # Private generated location QR backups/manifests: keep outside this repository
 location-qr-pack.private.json
 location-qr-manifest.json
+
+# Browser-generated backups remain private and outside Hosting
+location-qr-*.private.json
