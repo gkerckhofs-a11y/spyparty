@@ -1,31 +1,26 @@
-name: Consolidation inspection (no deployment)
+name: Consolidation code review (no deployment)
 on:
   push:
     branches: [feature/consolidation-v2]
 permissions:
   contents: read
 jobs:
-  inspect:
+  snapshot:
+    if: github.event.head_commit.message == 'chore: prepare private code-only review snapshot for local consolidation tests'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Read source and test boundaries without loading the application
+      - name: Archive code and test fixtures only, never Firestore data or credentials
         run: |
-          node - <<'NODE'
-          const fs=require('node:fs');
-          for(const file of ['functions/index.js','functions/lib/contact-departures.js','functions/lib/full-cell.js','functions/lib/registration.js','functions/lib/terminal-recovery.js']){
-            const lines=fs.readFileSync(file,'utf8').split('\n');console.log('\nFILE',file);
-            let fn='';for(let i=0;i<lines.length;i++){
-              if(/^(async )?function |^exports\./.test(lines[i])){fn=lines[i];console.log('FUNCTION',i+1,fn);}
-              if(/(pointsAgent|pointsAgency|agencyBonus|personalPoints|stolenPoints|\.score)\b/.test(lines[i])&&/increment|tx\.|score|points/i.test(lines[i])){
-                console.log('SCORE',i+1,fn,lines.slice(Math.max(0,i-2),i+4).join('\n'));
-              }
-            }
-          }
-          console.log('\nDEPENDENCIES',fs.readFileSync('functions/package.json','utf8'));
-          console.log('\nREMAINING TODO',fs.readFileSync('tests/runtime.test.mjs','utf8').split('\n').filter(l=>/test.todo/.test(l)).join('\n'));
-          console.log('\nRULES',fs.readFileSync('firestore.rules','utf8'));
-          NODE
+          mkdir /tmp/review
+          git archive --format=tar HEAD functions public tests docs tools AGENTS.md firestore.rules firebase.json .gitignore .github/workflows > /tmp/review/source.tar
+          echo "$(git rev-parse HEAD)" > /tmp/review/COMMIT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-code-review
+          path: /tmp/review/
+          retention-days: 1
+          if-no-files-found: error
