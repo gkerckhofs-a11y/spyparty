@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const fullCell = require("./lib/full-cell");
 const crypto = require("crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
@@ -1210,6 +1211,10 @@ async function completePersonalMission(sessionId, playerId, missionId, patch = {
 
 async function syncFullCellForAgency(sessionId, agencyId) {
   if (MISSION.M02.enabled === false) return null;
+  const fullCellSession = await db.collection("sessions").doc(sessionId).get();
+  if (fullCellSession.exists && registration.hasExplicitMode(fullCellSession.data())) {
+    return fullCell.sync({ db, sessionId, agencyId, mission: MISSION.M02, Timestamp, HttpsError });
+  }
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playersSnap = await sessionRef.collection("players").where("agencyId", "==", agencyId).get();
   const players = playersSnap.docs.map(doc => doc.data());
@@ -1962,6 +1967,13 @@ exports.syncRendezvousGateOnPlayer09 =
         !after.agencyId
       ) {
         return;
+      }
+
+      // Participation / M01 changes only, never a terminal or heartbeat change.
+      // Re-read current documents; duplicate or out-of-order events are harmless
+      // to the Full Cell award receipt. The other collective handlers are unchanged.
+      if (fullCell.shouldSyncPlayer(before, after)) {
+        await syncFullCellForAgency(event.params.sessionId, after.agencyId);
       }
 
       const beforeReady =
@@ -5480,6 +5492,7 @@ exports.startSession = onCall(async request => {
     }
 
     const now = Timestamp.now();
+    await fullCell.prepareAtStart({ tx, sessionRef, session, now, HttpsError });
     tx.update(sessionRef, {
       status: "RUNNING",
       startedAt: session.startedAt || now,
