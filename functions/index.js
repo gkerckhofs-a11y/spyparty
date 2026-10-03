@@ -1114,12 +1114,29 @@ async function logEvent(sessionId, data) {
   }
 }
 
-async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null) {
+async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
   const mission = MISSION[missionId];
   if (!mission || mission.scope !== "PERSONAL") {
     throw new HttpsError("invalid-argument", "Mission personnelle inconnue.");
   }
 
+  // Lot 09a: only M03 in explicit sessions. Legacy and all other rewards stay below.
+  if (missionId === "M03") {
+    const awarded = await deadDropAward.complete({ sessionId, playerId,
+      actorUid: actor.uid, locationId: patch.lastLocation });
+    if (awarded.handled) {
+      if (awarded.award) {
+        try {
+          await ensurePersonalTimedMissionStarted(sessionId, playerId);
+          awarded.nextMissionPending = false;
+        } catch (_) {
+          // The atomic award already committed; never report it as unpaid.
+          awarded.nextMissionPending = true;
+        }
+      }
+      return awarded;
+    }
+  }
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
   let result = null;
@@ -7706,17 +7723,20 @@ exports.scanLocation = onCall(async request => {
       decoderHint: "1=A · 2=B · 3=C · … · 26=Z"
     });
   } else if (routeAllows("M03") && normalized.missions.M03.status === "ACTIVE" && locationId === MISSION.M03.locationId) {
-    await completePersonalMission(sessionId, playerId, "M03", {
+    const deadDropResult = await completePersonalMission(sessionId, playerId, "M03", {
       progressValue: "1/1",
       lastLocation: locationId
-    });
+    }, null, { uid: request.auth.uid });
     personalOperation = operationBase("M03", location, {
       screenType: "SUCCESS",
       tone: "success",
       classification: "MISSION ACCOMPLIE",
       stateLabel: "OBJECTIF VALIDÉ",
       message: "Dead Drop Alpha est enregistré dans votre dossier.",
-      instruction: `+${MISSION.M03.pointsAgent} points personnels ajoutés à votre dossier.`
+      instruction: `+${deadDropResult.points} points personnels ajoutés à votre dossier.` +
+        (Number.isFinite(deadDropResult.agencyPoints)
+          ? ` +${Number(deadDropResult.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "") +
+        (deadDropResult.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
     });
   }
 
@@ -9419,3 +9439,10 @@ const sessionCreation = require("./lib/session-creation").createSessionCreation(
   }
 });
 exports.getNewSessionOptions = onCall(sessionCreation.options);
+
+
+// Lot 09a: the pure lot-01 calculator is now used for the M03 award only.
+const deadDropAward = require("./lib/dead-drop-award").createDeadDropAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M03,
+  normalizePlayerMissions, withMissionCompletion
+});
