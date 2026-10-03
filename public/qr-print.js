@@ -63,7 +63,7 @@
       for (const entry of entries.slice(i, i + perPage)) {
         const card = element("article", undefined, "qr-card"); card.dataset.location = entry.locationId;
         card.append(element("div", "SPY PARTY // 1964", "wordmark"), element("div", "POINT DE TERRAIN · " + entry.locationId, "eyebrow"),
-          element("h2", entry.name, "location-name" + (entry.name.length > 70 ? " long" : "")), svgFor(entry),
+          element("h2", entry.name, "location-name" + (entry.name.length > 110 ? " very-long" : entry.name.length > 60 ? " long" : entry.name.length > 30 ? " medium" : "")), svgFor(entry),
           element("p", "Scannez depuis votre mission.\nPoursuivez discrètement votre opération.", "scan-instruction"),
           element("p", `Jeu ${model.setId} · ${model.projectId}`, "print-reference"));
         page.appendChild(card);
@@ -75,14 +75,15 @@
   }
   function mount() {
     const input = document.getElementById("printBackup"), host = document.getElementById("printSheets");
-    if (!input || !host) return null;
+    if (!input || !host || input.dataset.printMounted === "1") return null;
+    input.dataset.printMounted = "1";
     const format = document.getElementById("printFormat"), selection = document.getElementById("printSelection");
     const go = document.getElementById("printGo"), clear = document.getElementById("printClear");
     const status = document.getElementById("printStatus"), summary = document.getElementById("printSummary");
     const confirm = document.getElementById("printConfirm"), pageStyle = document.getElementById("printPageStyle");
     let model = null, busy = false, revision = 0, selected = [], disposed = false, printable = false;
     function controls() {
-      go.disabled = busy || !model || !selected.length || !confirm.checked || disposed || !printable;
+      go.disabled = busy || !model || !selected.length || !confirm.checked || disposed || !printable || !pageStyle.sheet;
       format.disabled = busy || !model || disposed; clear.disabled = disposed;
     }
     function reset() {
@@ -129,7 +130,7 @@
     pageStyle.onload = controls;
     clear.onclick = () => { revision++; busy = false; reset(); input.value = ""; status.textContent = "Fichier et aperçu fermés localement. Aucune clé révoquée."; };
     function beforePrint() {
-      const ready = !go.disabled && !busy && printable;
+      const ready = !go.disabled && !busy && printable && !!pageStyle.sheet;
       document.body.classList.toggle("print-ready", ready);
     }
     function afterPrint() { document.body.classList.remove("print-ready"); }
@@ -137,8 +138,8 @@
       if (go.disabled || !pageStyle.sheet) return;
       beforePrint();
       try { root.print(); status.textContent = "Dialogue d'impression ouvert. Vérifiez le format, l'échelle 100 %, les marges et l'absence d'en-têtes. L'impression ou l'enregistrement PDF n'est pas confirmé par cette page."; }
-      catch (_) { status.textContent = "Impression indisponible dans ce navigateur. La sauvegarde privée reste inchangée."; }
-      finally { afterPrint(); }
+      catch (_) { afterPrint(); status.textContent = "Impression indisponible dans ce navigateur. La sauvegarde privée reste inchangée."; }
+      // afterprint clears the class; do not clear early on non-blocking browsers.
     };
     root.addEventListener("beforeprint", beforePrint); root.addEventListener("afterprint", afterPrint);
     const dispose = () => { disposed = true; revision++; busy = false; reset(); input.value = "";

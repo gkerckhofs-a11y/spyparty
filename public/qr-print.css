@@ -24,7 +24,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .wordmark { font-family: Georgia, serif; font-size: 16pt; font-weight: bold; letter-spacing: .5pt; }
 .eyebrow { font-size: 8pt; letter-spacing: 1pt; font-weight: bold; }
 .location-name { margin: 0; align-self: center; overflow-wrap: anywhere; font-family: Georgia, serif; font-size: 19pt; line-height: 1.1; }
-.location-name.long { font-size: 12pt; line-height: 1.15; }
+.location-name.medium { font-size: 14pt; line-height: 1.1; }
+.location-name.long { font-size: 12pt; line-height: 1.1; }
+.location-name.very-long { font-size: 10pt; line-height: 1.1; }
 .qr-symbol { display: block; width: 72mm; height: 72mm; justify-self: center; align-self: center; }
 .scan-instruction { font-size: 8pt; line-height: 1.25; white-space: pre-line; margin: 1.5mm 0 0; }
 .print-reference { font-family: Arial, sans-serif; font-size: 6.5pt; line-height: 1.2; overflow-wrap: anywhere; margin: 2mm 0 0; align-self: start; }
