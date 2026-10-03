@@ -1,47 +1,30 @@
-name: Full Cell integration (no Firebase deployment)
+name: Full Cell and regressions (no deployment)
 on:
   push:
     branches: [feature/lot-05a-full-cell]
+  pull_request:
+    branches: [feature/lot-04-terminal-recovery, main]
 permissions:
   contents: read
+concurrency:
+  group: full-cell-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/lot-05a-full-cell' &&
-      github.event.head_commit.message == 'build: apply lot05a full cell integration'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/lot-05a-full-cell
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply exact source edits to this feature branch only
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check integrated Full Cell syntax
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --check tools/integrate-lot05a.mjs
-          node tools/integrate-lot05a.mjs
           node --check functions/index.js
           node --check functions/lib/full-cell.js
           node --check tests/full-cell-cases.mjs
-          git diff --check
-      - name: Test actual handlers and modules without Firebase credentials
+      - name: Test actual handlers and modules with local doubles
         run: node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs
-      - name: Record tested integration on this branch only, never force
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git add functions/index.js tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md
-          git diff --cached --stat
-          git commit -m "feat(full-cell): wire frozen active roster and one-time rewards after handler tests"
-          git push origin HEAD:refs/heads/feature/lot-05a-full-cell
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
