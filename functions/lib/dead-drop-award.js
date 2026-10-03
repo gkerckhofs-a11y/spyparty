@@ -58,7 +58,11 @@ function createDeadDropAward({ db, Timestamp, HttpsError, getMission, normalizeP
       if (typeof actorUid !== "string" || !actorUid || player.uid !== actorUid) throw new HttpsError("permission-denied", "Ce terminal n'est plus autorisé pour ce personnage.");
       try { if (P.participationStatus(player) !== "ACTIVE") throw new Error("inactive"); }
       catch (_) { fail("Ce personnage ne participe pas aux gains de cette partie."); }
-      if (!P.isActiveParticipant(player) || !["SIS", "CIA", "KGB", "SDECE"].includes(player.agencyId)) fail("Agence ou participation invalide.");
+      if (!["SIS", "CIA", "KGB", "SDECE"].includes(player.agencyId)) fail("Agence invalide.");
+      // The historical normalizer can label a failed mission COMPLETE when its
+      // id is also in completedMissionIds. Refuse that inconsistent state here;
+      // do not invent a historical success or rewrite other missions globally.
+      if (["FAILED", "ABANDONED", "DISABLED"].includes(player.missions?.M03?.status)) fail("Dead Drop a été terminée sans réussite. Aucun gain attribué.");
       const normalized = normalizePlayerMissions(player);
       const current = normalized.missions.M03 || {};
       if (receiptSnap.exists) {
