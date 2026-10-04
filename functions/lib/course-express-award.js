@@ -105,7 +105,11 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       const started = unstarted ? elapsed : number(raw.startedGameElapsedMs);
       if (started > elapsed) fail("Départ du chrono incompatible avec l'horloge de partie.");
       const now = Timestamp.fromMillis(currentTime);
-      const clockState = unstarted ? { ...state, startedAt: now, startedGameElapsedMs: started, durationMinutes, requiredScans: required } : state;
+      // Shared normalization overwrites QR_RACE duration from configuration.
+      // Restore this race's actual clock on every write and after terminal helpers.
+      const clockFields = { startedGameElapsedMs: started, durationMinutes,
+        ...(unstarted ? { startedAt: now } : Object.hasOwn(raw, "startedAt") ? { startedAt: raw.startedAt } : {}) };
+      const clockState = { ...state, ...clockFields, requiredScans: required };
       const remainingMs = Math.max(0, durationMinutes * 60000 - (elapsed - started));
       // Deadline first: a duplicate or otherwise correct final QR cannot revive
       // an expired race. No score read/write is necessary for this terminal exit.
@@ -113,7 +117,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
         const next = withPersonalMissionExit({ ...player, ...normalized }, ID, "FAILED", {
           failedAt: now, failureReason: "COUNTDOWN_EXPIRED", remainingMs: 0, pointsAwarded: 0, agencyPointsAwarded: 0
         });
-        tx.update(playerRef, { missions: next.missions, completedMissionIds: next.completedMissionIds, activeMissionIds: next.activeMissionIds });
+        tx.update(playerRef, { missions: { ...next.missions, M13: { ...next.missions.M13, ...clockFields } }, completedMissionIds: next.completedMissionIds, activeMissionIds: next.activeMissionIds });
         tx.set(failedEvent, { type: "MISSION_FAILED", missionId: ID, playerId, agencyId: player.agencyId,
           reason: "COUNTDOWN_EXPIRED", createdAt: now });
         return { handled: true, missionId: ID, expired: true, newlyExpired: true, remainingMs: 0, nextMissionId: next.activeMissionIds[0] || "" };
@@ -160,7 +164,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
         createdAt: now, participationRevision: player.participation.revision,
         registrationRevision: Number.isSafeInteger(session.registrationRevision) ? session.registrationRevision : null,
         personalScoreBefore: player.score, personalScoreAfter: ownAfter, agencyScoreBefore: score.score, agencyScoreAfter: agencyAfter };
-      tx.update(playerRef, { missions: next.missions, completedMissionIds: next.completedMissionIds, activeMissionIds: next.activeMissionIds, score: ownAfter });
+      tx.update(playerRef, { missions: { ...next.missions, M13: { ...next.missions.M13, ...clockFields } }, completedMissionIds: next.completedMissionIds, activeMissionIds: next.activeMissionIds, score: ownAfter });
       tx.update(scoreRef, { score: agencyAfter, personalPoints: contributionAfter, updatedAt: now });
       tx.set(receiptRef, receipt);
       tx.set(awardEvent, { type: "MISSION_COMPLETE", missionId: ID, playerId, agencyId: player.agencyId, agentCode: player.agentCode,

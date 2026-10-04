@@ -88,7 +88,7 @@ export function registerCourseExpressAwardCases({ test, assert, load, plain }) {
     const r=await h.direct();assert.equal(r.complete,true);assert.equal(r.remainingMs,100000);assert.deepEqual(h.clock(),originalClock);
   });
   test('Course Express prorata: countdown started at mission activation is not replaced by first scan time',async()=>{
-    const h=fixture();const actualStart=vm.runInContext('(async function(s,p){const f=ensurePersonalTimedMissionStarted;return f(s,p);})',h.context);
+    const h=fixture();
     // Use the actual function source independently of the fixture's next-mission stub.
     const fs=require('node:fs');const source=fs.readFileSync(require.resolve('../functions/index.js'),'utf8');
     const from=source.indexOf('async function ensurePersonalTimedMissionStarted('),to=source.indexOf('async function expirePersonalTimedMissionIfNeeded(',from);
@@ -230,4 +230,16 @@ export function registerCourseExpressAwardCases({ test, assert, load, plain }) {
     const h=fixture(),p=h.store.get(pp('p0'));p.missionRoute08=['M01','M04'];p.activeMissionIds=['M04'];p.missions.M04={status:'ACTIVE'};p.missions.M13.status='LOCKED';h.h.MISSION.M04.pointsAgent=30;
     await h.h.completePersonalMission(sid,'p0','M04');assert.equal(h.store.get(root+'/scores/SIS').score,180);assert.equal(h.store.has(root+'/personalAwards/M04-p0'),false);
   });
+  test('Course Express prorata: later duration setting cannot overwrite intermediate or completed stored clocks',async()=>{
+    const h=fixture(),clock=h.clock();h.h.MISSION.M13.durationMinutes=60;
+    await h.direct('D02');assert.deepEqual(h.clock(),clock);
+    h.time(1050000);await h.direct('D03');assert.deepEqual(h.clock(),clock);
+    assert.equal(h.store.get(rr('p0')).durationMinutes,5);assert.equal(h.store.get(rr('p0')).remainingMsAtAward,150000);
+  });
+  test('Course Express prorata: a shortened configuration does not prematurely end a race already started for five minutes',async()=>{
+    const h=fixture();h.last();h.h.MISSION.M13.durationMinutes=1;h.time(1050000);
+    const r=await h.direct();assert.equal(r.complete,true);assert.equal(r.remainingMs,150000);
+    assert.equal(h.store.get(pp('p0')).missions.M13.durationMinutes,5);
+  });
+
 }

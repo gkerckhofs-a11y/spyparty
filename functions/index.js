@@ -1115,6 +1115,11 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  // M13: retrieve a prior outcome only; do not fabricate visits or bypass time.
+  if (missionId === "M13") {
+    const previous = await courseExpressAward.replay({ sessionId, playerId, actorUid: actor.uid });
+    if (previous.handled) return finishCourseExpressOutcome(previous, sessionId, playerId);
+  }
   // M05 can only be completed by its ordered scan transaction. This entry may
   // recover an existing receipt, never trust caller-supplied route progress.
   if (missionId === "M05") {
@@ -6837,7 +6842,10 @@ async function processSequenceScan(sessionId, playerId, locationId, actor = {}) 
   };
 }
 
-async function processQrRaceScan(sessionId, playerId, locationId, expectedMissionId = "") {
+async function processQrRaceScan(sessionId, playerId, locationId, expectedMissionId = "", actor = {}) {
+  const resolved = await courseExpressAward.scan({ sessionId, playerId, locationId,
+    expectedMissionId: expectedMissionId || "M13", actorUid: actor.uid });
+  if (resolved.handled) return finishCourseExpressOutcome(resolved, sessionId, playerId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
   let result = null;
@@ -7237,7 +7245,7 @@ exports.scanLocation = onCall(async request => {
     agentCode: player.agentCode
   });
 
-  const race = routeAllows("M13") ? await processQrRaceScan(sessionId, playerId, locationId, selectedMissionId || "") : null;
+  const race = routeAllows("M13") ? await processQrRaceScan(sessionId, playerId, locationId, selectedMissionId || "", { uid: request.auth.uid }) : null;
   if (race && race.handled) {
     const raceMission = MISSION[race.missionId];
     if (race.expired) {
@@ -7245,7 +7253,9 @@ exports.scanLocation = onCall(async request => {
         screenType: "INFO", tone: "error", classification: "MISSION ÉCHOUÉE",
         stateLabel: "TEMPS ÉCOULÉ",
         message: "Le réseau s'est refermé avant la fin de votre course.",
-        instruction: "Aucun point n'est attribué. Un nouvel ordre a été transmis."
+        instruction: race.nextMissionPending
+          ? "Aucun point n'est attribué. Échec enregistré ; contactez l'organisateur si la mission suivante ne démarre pas."
+          : "Aucun point n'est attribué. Un nouvel ordre a été transmis."
       }) };
     }
     if (race.rejected) {
@@ -7278,7 +7288,13 @@ exports.scanLocation = onCall(async request => {
       classification: race.complete ? "MISSION ACCOMPLIE" : "COURSE EN COURS",
       stateLabel: race.complete ? `${race.required}/${race.required} QR VALIDÉS` : `${race.count}/${race.required} QR VALIDÉS`,
       message: race.complete ? "Tous les relais ont été sécurisés avant la fin du chrono." : "QR validé. Continuez immédiatement.",
-      instruction: race.complete ? `+${race.points} points personnels ajoutés à votre dossier.` : `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
+      instruction: race.complete
+        ? (race.historicalCompletion ? "Course Express était déjà accomplie. Aucun gain recalculé."
+          : race.alreadyComplete ? "Gain Course Express déjà enregistré. Aucun nouveau versement."
+          : `+${race.points} points personnels ajoutés à votre dossier.` +
+            (Number.isFinite(race.agencyPoints) ? ` +${Number(race.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "")) +
+          (race.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
+        : `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
     }) };
   }
 
@@ -9519,6 +9535,23 @@ const safeRouteAward = require("./lib/safe-route-award").createSafeRouteAward({
 });
 async function finishSafeRouteOutcome(result, sessionId, playerId) {
   if (result.award) {
+    try {
+      await ensurePersonalTimedMissionStarted(sessionId, playerId);
+      result.nextMissionPending = false;
+    } catch (_) { result.nextMissionPending = true; }
+  }
+  return result;
+}
+
+
+// Lot 09e: M13 only, preserving the shared game clock and M04 exception.
+const courseExpressAward = require("./lib/course-express-award").createCourseExpressAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M13,
+  normalizePlayerMissions, withMissionCompletion, withPersonalMissionExit,
+  gameElapsedMs, timestampMs, nowMs: () => Date.now()
+});
+async function finishCourseExpressOutcome(result, sessionId, playerId) {
+  if (result.award || result.expired) {
     try {
       await ensurePersonalTimedMissionStarted(sessionId, playerId);
       result.nextMissionPending = false;
