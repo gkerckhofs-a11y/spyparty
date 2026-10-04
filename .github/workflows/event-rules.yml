@@ -1,28 +1,50 @@
-name: Event rules inspection (no deployment)
+name: Event rules integration (no deployment)
 on:
   push:
     branches: [feature/event-rules-v2]
 permissions:
   contents: read
 jobs:
-  inspect:
+  integrate:
+    if: github.event.head_commit.message == 'build(event): integrate the three new mechanics and run grouped regressions'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - name: Locate exact integration points without reading live data
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Integrate and check syntax
         run: |
-          node - <<'NODE'
-          const fs=require('node:fs'),crypto=require('node:crypto');
-          for(const f of ['functions/index.js','public/app.js','public/session-creation.js','functions/lib/session-creation.js']){
-            const s=fs.readFileSync(f,'utf8'),b=Buffer.from(s);
-            console.log('FILE',f,'BLOB',crypto.createHash('sha1').update(Buffer.from(`blob ${b.length}\0`)).update(b).digest('hex'));
-            const names=f==='functions/index.js'?['createSession','startSession','claimAgent','syncAgencyCollectiveChain','syncFinal','confirmFamily','confirmForeign','requestFamily','requestForeign','submitCheckmate','processQrRaceScan']:
-              f==='public/app.js'?['renderPlayerTerminal','renderMission','renderIntel','M12','M13','agencyMissions','collection("agencies")','collection("locations")']:[];
-            s.split('\n').forEach((line,i)=>{if(names.some(name=>line.includes(name)))console.log(i+1,line.trim().slice(0,180));});
-          }
-          console.log('PACKAGES',fs.readFileSync('functions/package.json','utf8'));
-          console.log('FIREBASE',fs.readFileSync('firebase.json','utf8'));
-          NODE
+          node --check tools/integrate-event-rules.mjs
+          node tools/integrate-event-rules.mjs
+          node --check functions/index.js
+          node --check functions/lib/event-rules.js
+          node --check functions/lib/event-rules-core.js
+          node --check functions/lib/course-express-award.js
+          node --check functions/lib/session-creation.js
+          node --check public/app.js
+          node --check public/event-rules.js
+          node --check public/session-creation.js
+          git diff --check
+          git diff --exit-code -- .firebaserc firebase.json data
+      - name: Run grouped journeys and existing regression suite
+        run: |
+          node --test tests/*.test.mjs > /tmp/event-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/event-tests.log; tail -12 /tmp/event-tests.log; exit 1; }
+          grep -E '^# Subtest: Event rules|^# tests |^# pass |^# fail |^# todo |^# skipped ' /tmp/event-tests.log
+      - name: Commit only successful integration on this branch
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git add functions/index.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/session-creation.js public/index.html firestore.rules tests/runtime.test.mjs
+          git rm tools/integrate-event-rules.mjs
+          git diff --cached --stat
+          git commit -m "feat(event): integrate collected phrases, assigned locations and letter finale"
+          git push origin HEAD:refs/heads/feature/event-rules-v2
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
