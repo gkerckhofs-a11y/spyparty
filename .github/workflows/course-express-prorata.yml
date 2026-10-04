@@ -1,0 +1,51 @@
+name: Course Express prorata integration (no deployment)
+on:
+  push:
+    branches: [feature/lot-09e-course-express-prorata]
+permissions:
+  contents: read
+jobs:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/lot-09e-course-express-prorata' &&
+      github.event.head_commit.message == 'build: integrate lot09e Course Express after regression tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: feature/lot-09e-course-express-prorata
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Apply bounded integration only to this branch
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node --check tools/integrate-lot09e.mjs
+          node tools/integrate-lot09e.mjs
+          node --check functions/index.js
+          node --check functions/lib/course-express-award.js
+          node --check tests/course-express-award-cases.mjs
+          git diff --check
+          git diff --exit-code -- public functions/lib/dead-drop-award.js functions/lib/numbers-station-award.js functions/lib/safe-route-award.js functions/lib/scoring.js functions/lib/participation.js firestore.rules firebase.json .firebaserc data
+      - name: Run actual timed scan handlers and previous regressions with local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs > /tmp/m13-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/m13-tests.log; tail -12 /tmp/m13-tests.log; exit 1; }
+          grep -E '^# Subtest: Course Express prorata|^# tests |^# pass |^# fail |^# todo ' /tmp/m13-tests.log
+      - name: Record verified integration and remove its completed one-time script
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git rm tools/integrate-lot09e.mjs
+          git add functions/index.js tests/runtime.test.mjs tests/course-express-award-cases.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
+          git diff --cached --stat
+          git commit -m "feat(m13): integrate verified timed prorata and atomic reward receipt"
+          git push origin HEAD:refs/heads/feature/lot-09e-course-express-prorata
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
