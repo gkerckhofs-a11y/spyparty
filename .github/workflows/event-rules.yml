@@ -1,4 +1,4 @@
-name: Event rules integration (no deployment)
+name: Event and contact integration (no deployment)
 on:
   push:
     branches: [feature/event-rules-v2]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   integrate:
     if: >-
-      github.event.head_commit.message == 'build(event): run grouped integration with valid workflow condition'
+      github.event.head_commit.message == 'build(contacts): verify reciprocal gains and event continuity'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -21,31 +21,27 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Integrate and check syntax
+      - name: Integrate contacts without changing an event in production
         run: |
-          node --check tools/integrate-event-rules.mjs
-          node tools/integrate-event-rules.mjs
+          node --check tools/integrate-contact-awards.mjs
+          node tools/integrate-contact-awards.mjs
           node --check functions/index.js
-          node --check functions/lib/event-rules.js
-          node --check functions/lib/event-rules-core.js
-          node --check functions/lib/course-express-award.js
-          node --check functions/lib/session-creation.js
-          node --check public/app.js
-          node --check public/event-rules.js
-          node --check public/session-creation.js
+          node --check functions/lib/contact-awards.js
+          node --check functions/lib/contact-departures.js
+          node --check tests/contact-award-cases.mjs
           git diff --check
-          git diff --exit-code -- .firebaserc firebase.json data
-      - name: Run grouped journeys and existing regression suite
+          git diff --exit-code -- .firebaserc firebase.json data public
+      - name: Run grouped journeys and all existing regressions
         run: |
-          node --test tests/*.test.mjs > /tmp/event-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/event-tests.log; tail -12 /tmp/event-tests.log; exit 1; }
-          grep -E '^# Subtest: Event rules|^# tests |^# pass |^# fail |^# todo |^# skipped ' /tmp/event-tests.log
-      - name: Commit only successful integration on this branch
+          node --test tests/*.test.mjs > /tmp/contacts-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/contacts-tests.log; tail -12 /tmp/contacts-tests.log; exit 1; }
+          grep -E '^# Subtest: Contact awards|^# tests |^# pass |^# fail |^# todo |^# skipped ' /tmp/contacts-tests.log
+      - name: Save verified changes on the feature branch only
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git add functions/index.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/session-creation.js public/index.html firestore.rules tests/runtime.test.mjs
-          git rm tools/integrate-event-rules.mjs
+          git add functions/index.js functions/lib/contact-departures.js tests/runtime.test.mjs tests/contact-departure-cases.mjs
+          git rm tools/integrate-contact-awards.mjs
           git diff --cached --stat
-          git commit -m "feat(event): integrate collected phrases, assigned locations and letter finale"
+          git commit -m "feat(contacts): integrate reciprocal prorata and zero-point solo continuity"
           git push origin HEAD:refs/heads/feature/event-rules-v2
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
+          echo "TESTED_CONTACTS_COMMIT=$(git rev-parse HEAD)"
