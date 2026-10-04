@@ -44,7 +44,7 @@ jobs:
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
           git rm tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
-          git add functions/index.js functions/lib/field-rules.js functions/lib/registration.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js firestore.rules tests/runtime.test.mjs
+          git add functions/index.js functions/lib/field-rules.js functions/lib/registration.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js firestore.rules tests/runtime.test.mjs tests/departure-terminal.test.mjs
           git diff --cached --stat
           git commit -m "feat(gameplay): integrate collected protocols, two-post race and letter finale"
           git push origin HEAD:refs/heads/feature/field-rules-v2
