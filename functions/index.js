@@ -1117,6 +1117,14 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  if (missionId === "M14") {
+    const previous = await infiltrationAward.replay({ sessionId, playerId, actorUid: actor.uid });
+    if (previous.handled) return previous;
+  }
+  if (["M01", "M07"].includes(missionId)) {
+    const contact = await contactMissions.replay({ auth: { uid: actor.uid }, data: { sessionId, playerId } }, missionId);
+    if (contact.handled) return contact;
+  }
   // Shared M08/M09 validation: no direct payment from caller-supplied progress.
   if (["M08", "M09"].includes(missionId)) {
     const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
@@ -6307,6 +6315,8 @@ exports.submitFamilyContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
   await departures.guard(request);
+  const newContact = await processFieldContact(request, "FAMILY");
+  if (newContact.handled) return newContact;
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
@@ -6542,6 +6552,8 @@ exports.requestForeignContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
   await departures.guard(request);
+  const newContact = await processFieldContact(request, "FOREIGN_REQUEST");
+  if (newContact.handled) return newContact;
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetCode = clean(request.data && request.data.targetCode).toUpperCase();
@@ -6687,6 +6699,8 @@ exports.confirmForeignContact = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
   await departures.guard(request);
+  const newContact = await processFieldContact(request, "FOREIGN_CONFIRM");
+  if (newContact.handled) return newContact;
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const contactId = clean(request.data && request.data.contactId);
@@ -8512,6 +8526,8 @@ exports.submitInfiltration = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
   await departures.guard(request);
+  const revised = await runFieldInfiltration(request);
+  if (revised.handled) return revised;
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
   const targetToken = normalizeToken(request.data && request.data.targetToken);
@@ -9670,3 +9686,67 @@ exports.notifyFieldRules = onDocumentCreated("sessions/{sessionId}/events/{event
     }, event.params.eventId);
   }
 });
+
+
+const contactMissions = require("./lib/contact-missions").createContactMissions({
+  db, Timestamp, HttpsError, getMission: id => MISSION[id], normalizePlayerMissions,
+  withMissionCompletion, withPersonalMissionExit, agentCodeAliases
+});
+async function processFieldContact(request, operation) {
+  const sid = clean(request.data?.sessionId), pid = clean(request.data?.playerId);
+  if (!sid || !pid) throw new HttpsError("invalid-argument", "Contact incomplet.");
+  const { session } = await getActiveSession(sid, true);
+  if (session.fieldRulesVersion === undefined) return { handled: false };
+  if (session.fieldRulesVersion !== "FIELD_V2") throw new HttpsError("failed-precondition", "Version de contacts inconnue.");
+  await getOwnedPlayer(sid, pid, request.auth.uid);
+  await syncContactDepartureDependencies(sid);
+  const result = await contactMissions.handle(request, operation);
+  if (!result.handled) throw new HttpsError("failed-precondition", "La version de partie a changé.");
+  let followupPending = false;
+  for (const p of result.completed || []) {
+    try { await syncFullCellForAgency(sid, p.agencyId); await ensurePersonalTimedMissionStarted(sid, p.playerId); }
+    catch (_) { followupPending = true; }
+  }
+  if (followupPending) result.message += " Rencontre et points enregistrés ; actualisez le terminal si la suite tarde à apparaître.";
+  return { ...result, followupPending };
+}
+exports.waiveIsolatedFamily = onCall(async request => {
+  requireOrganizer(request);
+  const result = await contactMissions.waiveIsolated(request);
+  if (result.playerId) {
+    try { await ensurePersonalTimedMissionStarted(request.data.sessionId, result.playerId); }
+    catch (_) { result.followupPending = true; }
+  }
+  return result;
+});
+exports.getFieldAdministration = onCall(async request => {
+  requireOrganizer(request);
+  const { sessionRef, session } = await getActiveSession(clean(request.data?.sessionId));
+  if (session.fieldRulesVersion !== "FIELD_V2") return { ok: true, enabled: false };
+  const [players, finals] = await Promise.all([sessionRef.collection("players").get(), sessionRef.collection("fieldFinalPublic").get()]);
+  const rows = players.docs.map(d => ({ ...d.data(), id: d.id }));
+  const active = rows.filter(p => p.participation?.status === "ACTIVE");
+  const agencies = AGENCY_ORDER.map(agencyId => {
+    const group = active.filter(p => p.agencyId === agencyId), state = finals.docs.find(d => d.id === agencyId)?.data() || {};
+    return { agencyId, participantCount: group.length, finishedCount: group.filter(p => !normalizePlayerMissions(p).activeMissionIds.length).length,
+      status: state.status || "COLLECTING", letterCount: state.letterCount || 0 };
+  });
+  const isolatedAgents = active.filter(p => normalizePlayerMissions(p).activeMissionIds[0] === "M01" && !active.some(q => q.id !== p.id && q.agencyId === p.agencyId))
+    .map(p => ({ playerId: p.id, agentCode: p.agentCode, agencyId: p.agencyId }));
+  return { ok: true, enabled: true, agencies, isolatedAgents };
+});
+
+
+const infiltrationAward = require("./lib/infiltration-award").createInfiltrationAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M14,
+  normalizePlayerMissions, withMissionCompletion, intelFromTarget: infiltrationIntelFromTarget
+});
+async function runFieldInfiltration(request) {
+  const sessionId = clean(request.data?.sessionId), playerId = clean(request.data?.playerId);
+  const result = await infiltrationAward.submit({ sessionId, playerId, actorUid: request.auth.uid, targetToken: normalizeToken(request.data?.targetToken) });
+  if (result.handled && result.status === "SUCCESS") {
+    try { await ensurePersonalTimedMissionStarted(sessionId, playerId); }
+    catch (_) { result.followupPending = true; result.message += " Gain enregistré ; actualisez le terminal pour la mission suivante."; }
+  }
+  return result;
+}

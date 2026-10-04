@@ -1,5 +1,6 @@
 "use strict";
 const P = require("./participation");
+const Scoring = require("./scoring");
 const AGENCIES = ["SIS", "CIA", "KGB", "SDECE"];
 const terminal = status => ["COMPLETE", "FAILED", "ABANDONED", "DISABLED"].includes(status);
 const key = value => String(value ?? "").trim().toUpperCase();
@@ -135,17 +136,21 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
           if (receipt.exists || !scoreSnap.exists) fail("Historique de récompense Family Reunion incohérent.");
           const points = missions.M01.pointsAgent;
           const score = scoreSnap.data();
-          const total = (score.score ?? 0) + points, personal = (score.personalPoints ?? 0) + points, own = (player.score ?? 0) + points;
+          const award = context.session.fieldRulesVersion === "FIELD_V2"
+            ? Scoring.calculatePersonalAward({ points, activeAgencyParticipants: P.countActiveParticipants(rows, player.agencyId) }) : null;
+          const contribution = award ? award.agencyPoints : points;
+          const total = (score.score ?? 0) + contribution, personal = (score.personalPoints ?? 0) + contribution, own = (player.score ?? 0) + points;
           if (!Number.isFinite(points) || points < 0 || ![total, personal, own].every(Number.isFinite)) fail("Score de contact invalide.");
           const next = withMissionCompletion({ ...player, missions: { ...normalized.missions, M01: state } }, "M01", {
-            ...state, completedAt: now, pointsAwarded: points, completionReason: "AVAILABLE_CONTACTS_RECONCILED"
+            ...state, completedAt: now, pointsAwarded: points, completionReason: "AVAILABLE_CONTACTS_RECONCILED",
+            ...(award ? { agencyPointsAwarded: award.agencyPoints, scorePolicyVersion: award.policyVersion, awardReceiptId: receiptRef.id } : {})
           });
           Object.assign(patch, next, { score: own }); completed = true;
           writes.push(["update", scoreRef, { score: total, personalPoints: personal, updatedAt: now }]);
-          writes.push(["set", receiptRef, { missionId: "M01", playerId, points, completedAt: now }]);
+          writes.push(["set", receiptRef, { missionId: "M01", playerId, points, completedAt: now, ...(award ? { schemaVersion: 1, agencyId: player.agencyId, ...award, createdAt: now } : {}) }]);
           writes.push(["set", sessionRef.collection("events").doc(`CONTACT_M01_COMPLETE__${playerId}`), {
             type: "MISSION_COMPLETE", missionId: "M01", playerId, agencyId: player.agencyId,
-            agentCode: player.agentCode, pointsAgent: points, createdAt: now
+            agentCode: player.agentCode, pointsAgent: points, ...(award ? { agencyPoints: award.agencyPoints, scorePolicyVersion: award.policyVersion, receiptId: receiptRef.id } : {}), createdAt: now
           }]);
         } else if (!same(state, player.missions?.M01)) patch.missions = { ...normalized.missions, M01: state };
       }

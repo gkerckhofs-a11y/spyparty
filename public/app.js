@@ -3072,6 +3072,9 @@ function renderOrganizerDashboard() {
     getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
   });
   organizerUnsubs.push(() => qrOrganizer?.dispose());
+  const fieldAdmin = SpyFieldAdmin.mount({ host: document.getElementById("cards").parentElement.parentElement,
+    call, getContext: () => ({ sessionId: currentOrgSessionId, uid: auth.currentUser?.uid || null }) });
+  organizerUnsubs.push(() => fieldAdmin?.dispose());
 
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();

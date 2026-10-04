@@ -10,10 +10,10 @@ function createContactMissions({ db, Timestamp, HttpsError, getMission, normaliz
   function number(v) { if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > Number.MAX_SAFE_INTEGER) fail("Score de contact invalide."); return v; }
   function plus(v, n) { const r = number(v) + number(n); number(r); if (n > 0 && r <= v) fail("Précision du score insuffisante."); return r; }
   async function context(tx, request) {
-    if (!request.auth?.uid) fail("Authentification requise.", "unauthenticated");
     const sid = id(request.data?.sessionId), pid = id(request.data?.playerId), ref = db.collection("sessions").doc(sid);
     const [session, runtime] = await Promise.all([tx.get(ref), tx.get(db.collection("runtime").doc("active"))]);
     if (!session.exists || session.data().fieldRulesVersion === undefined) return null;
+    if (!request.auth?.uid) fail("Authentification requise.", "unauthenticated");
     if (session.data().fieldRulesVersion !== "FIELD_V2" || session.data().participationMode !== "EXPLICIT_V1" || session.data().participationSchemaVersion !== 1) fail("Version de contacts inconnue.");
     if (!runtime.exists || runtime.data().sessionId !== sid || session.data().status !== "RUNNING") fail("Cette partie n'est pas en cours.");
     const roster = await tx.get(ref.collection("players"));

@@ -22,6 +22,8 @@ import { registerSafeRouteAwardCases } from './safe-route-award-cases.mjs';
 import { registerCourseExpressAwardCases } from './course-express-award-cases.mjs';
 import { registerIntelMissionAwardCases } from './intel-mission-award-cases.mjs';
 import { registerFieldRulesCases } from './field-rules-cases.mjs';
+import { registerContactMissionsCases } from './contact-missions-cases.mjs';
+import { registerInfiltrationAwardCases } from './infiltration-award-cases.mjs';
 const requireBackend = createRequire(new URL('../functions/index.js', import.meta.url));
 
 // Load the ACTUAL backend, not a copy of its algorithms.
@@ -106,7 +108,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/field-rules'].includes(name))return requireBackend(name);
+      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/field-rules','./lib/contact-missions','./lib/infiltration-award'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -220,3 +222,7 @@ registerCourseExpressAwardCases({ test, assert, load, plain });
 registerIntelMissionAwardCases({ test, assert, load, plain });
 
 registerFieldRulesCases({ test, assert, load, plain });
+
+registerContactMissionsCases({test,assert,load,plain});
+
+registerInfiltrationAwardCases({test,assert,load,plain});
