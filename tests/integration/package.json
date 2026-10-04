@@ -1,0 +1,10 @@
+{
+  "name": "spy-party-isolated-integration-tests",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.10.0"
+  }
+}
