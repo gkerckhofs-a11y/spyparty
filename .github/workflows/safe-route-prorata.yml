@@ -1,0 +1,31 @@
+name: Safe Route source inspection (no deployment)
+on:
+  push:
+    branches: [feature/lot-09d-safe-route-prorata]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Read selected source boundaries only
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const s=fs.readFileSync('functions/index.js','utf8');
+          for(const name of ['processSequenceScan','processQrRaceScan','gameElapsedMs','personalMissionDurationMs','ensurePersonalTimedMissionStarted','expirePersonalTimedMissionIfNeeded']) {
+            const marker=new RegExp('(?:async )?function '+name+'\\(');const m=marker.exec(s);if(!m)throw new Error('Missing '+name);
+            const next=s.slice(m.index+1).search(/\n(?:async function |function |exports\.)/);const end=next<0?s.length:m.index+1+next;
+            console.log('\nSOURCE',name,'LINE',s.slice(0,m.index).split('\n').length);console.log(s.slice(m.index,end));
+          }
+          const start=s.indexOf('const sequence =');console.log('\nSCAN M05 BRANCH\n'+s.slice(start,start+2800));
+          console.log('\nTEST HARNESS\n'+fs.readFileSync('tests/runtime.test.mjs','utf8').split('\n').slice(0,115).join('\n'));
+          NODE
