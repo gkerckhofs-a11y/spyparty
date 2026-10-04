@@ -1,27 +1,39 @@
-name: Consolidation code review (no deployment)
+name: Consolidation isolated tools (no deployment)
 on:
   push:
     branches: [feature/consolidation-v2]
 permissions:
   contents: read
 jobs:
-  snapshot:
+  tools:
     if: >-
-      github.event.head_commit.message == 'chore: prepare private code-only review snapshot for local consolidation tests'
+      github.event.head_commit.message == 'chore: prepare isolated emulator tools for local verification'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Archive code and test fixtures only, never Firestore data or credentials
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install SDKs and public emulator binaries only
+        env:
+          CI: true
+          GCLOUD_PROJECT: demo-spyparty-consolidation
+          FIREBASE_CLI_DISABLE_MOTD: true
         run: |
-          mkdir /tmp/review
-          git archive --format=tar HEAD functions public tests docs tools AGENTS.md firestore.rules firebase.json .gitignore .github/workflows > /tmp/review/source.tar
-          echo "$(git rev-parse HEAD)" > /tmp/review/COMMIT
+          npm ci --prefix functions --ignore-scripts --no-audit --no-fund
+          npm install --prefix tests/integration --ignore-scripts --no-audit --no-fund
+          npx --yes firebase-tools@14.22.0 setup:emulators:firestore
+          mkdir -p /tmp/isolated/emulators
+          cp "$HOME"/.cache/firebase/emulators/cloud-firestore-emulator-*.jar /tmp/isolated/emulators/
+          tar -czf /tmp/isolated/node-deps.tar.gz functions/node_modules tests/integration/node_modules tests/integration/package.json tests/integration/package-lock.json
+          find /tmp/isolated -maxdepth 2 -type f -printf '%f %s bytes\n'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: private-code-review
-          path: /tmp/review/
+          name: isolated-emulator-tools
+          path: /tmp/isolated/
           retention-days: 1
           if-no-files-found: error
