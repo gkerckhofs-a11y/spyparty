@@ -6,7 +6,8 @@ permissions:
   contents: read
 jobs:
   integrate-once:
-    if: github.event.head_commit.message == 'build: integrate the grouped field rules and verify application regressions'
+    if: >-
+      github.event.head_commit.message == 'build: integrate the grouped field rules and verify application regressions'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
