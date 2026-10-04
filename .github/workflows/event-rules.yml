@@ -7,7 +7,7 @@ permissions:
 jobs:
   integrate:
     if: >-
-      github.event.head_commit.message == 'build(contacts): verify reciprocal gains and event continuity'
+      github.event.head_commit.message == 'build(contacts): validate grouped contact integration after corrections'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -25,6 +25,7 @@ jobs:
         run: |
           node --check tools/integrate-contact-awards.mjs
           node tools/integrate-contact-awards.mjs
+          node tools/finalize-contact-awards.mjs
           node --check functions/index.js
           node --check functions/lib/contact-awards.js
           node --check functions/lib/contact-departures.js
@@ -39,8 +40,8 @@ jobs:
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git add functions/index.js functions/lib/contact-departures.js tests/runtime.test.mjs tests/contact-departure-cases.mjs
-          git rm tools/integrate-contact-awards.mjs
+          git add functions/index.js functions/lib/contact-awards.js functions/lib/contact-departures.js tests/runtime.test.mjs tests/contact-departure-cases.mjs tests/contact-award-cases.mjs
+          git rm tools/integrate-contact-awards.mjs tools/finalize-contact-awards.mjs
           git diff --cached --stat
           git commit -m "feat(contacts): integrate reciprocal prorata and zero-point solo continuity"
           git push origin HEAD:refs/heads/feature/event-rules-v2
