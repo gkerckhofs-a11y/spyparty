@@ -60,6 +60,10 @@ function createSafeRouteAward({ db, Timestamp, HttpsError, getMission, normalize
       if (!["SIS", "CIA", "KGB", "SDECE"].includes(player.agencyId)) fail("Agence Safe Route invalide.");
       const raw = player.missions?.M05 || {};
       if (["FAILED", "ABANDONED", "DISABLED"].includes(raw.status)) fail("Safe Route a été terminée sans réussite.");
+      // The shared normalizer coerces strings and clamps negative indexes.
+      // Validate the recorded value first; do not silently repair bad progress.
+      const index = Object.hasOwn(raw, "progressIndex") ? raw.progressIndex : 0;
+      if (!Number.isSafeInteger(index) || index < 0) fail("Progression Safe Route invalide. Aucun relais remis à zéro.");
       const normalized = normalizePlayerMissions(player), state = normalized.missions.M05 || {};
       if (receiptSnap.exists) {
         const receipt = receiptSnap.data(); validateReceipt(receipt, sessionId, playerId, player.agencyId);
@@ -71,14 +75,13 @@ function createSafeRouteAward({ db, Timestamp, HttpsError, getMission, normalize
       if (state.status === "COMPLETE") {
         if (raw.status !== "COMPLETE") fail("Progression Safe Route incohérente. Aucune réussite supposée.");
         return { handled: true, complete: true, completed: false, alreadyComplete: true, historicalCompletion: true,
-          currentIndex: state.progressIndex || 0, required: state.progressIndex || 0, points: 0 };
+          currentIndex: index, required: index, points: 0 };
       }
       if (replayOnly) fail("Safe Route doit être terminée par ses scans dans l'ordre. Le helper ne crée pas de visite.");
       if (mission.enabled === false || mission.scope !== "PERSONAL" || mission.type !== "SEQUENCE" || state.status !== "ACTIVE" || normalized.activeMissionIds[0] !== ID) fail("Safe Route n'est pas votre mission personnelle active.");
       if (!validRoute(mission.route)) fail("Parcours Safe Route invalide. Aucun itinéraire inventé.");
       if (typeof locationId !== "string" || !/^D\d{2}$/.test(locationId)) throw new HttpsError("invalid-argument", "Lieu Safe Route invalide.");
-      const index = state.progressIndex ?? 0;
-      if (!Number.isSafeInteger(index) || index < 0 || index >= mission.route.length) fail("Progression Safe Route invalide. Aucun relais sauté ou remis à zéro.");
+      if (index >= mission.route.length) fail("Progression Safe Route invalide. Aucun relais sauté ou remis à zéro.");
       const expected = mission.route[index];
       if (locationId !== expected) return { handled: true, complete: false, wrongOrder: true, currentIndex: index, required: mission.route.length, expected };
       const now = Timestamp.now(), nextIndex = index + 1;
