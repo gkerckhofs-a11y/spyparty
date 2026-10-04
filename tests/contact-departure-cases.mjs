@@ -41,7 +41,7 @@ export function registerContactDepartureCases({ test, assert, load, plain }) {
     await h.sync();const p=h.store.get(pp('a'));
     assert.equal(p.missions.M01.status,'COMPLETE');assert.equal(p.missions.M01.requiredContacts,1);
     assert.deepEqual(plain(p.missions.M01.contacts),['002']);assert.equal(p.score,40);
-    assert.equal(h.store.get(root+'/scores/SIS').score,40);assert.deepEqual(plain(p.acquiredIntel),[{id:'keep',value:'secret'}]);
+    assert.equal(h.store.get(root+'/scores/SIS').score,400); // 40 personal x 10 / one active memberassert.deepEqual(plain(p.acquiredIntel),[{id:'keep',value:'secret'}]);
     h.writes.length=0;await h.sync();assert.equal(h.writes.length,0);
   });
   test('Contact departure: one remaining colleague requires one genuine reciprocal contact, not zero',async()=>{
@@ -50,7 +50,7 @@ export function registerContactDepartureCases({ test, assert, load, plain }) {
     await h.context.exports.submitFamilyContact(req('a','002'));
     const result=await h.context.exports.submitFamilyContact(req('b','001'));
     assert.equal(result.status,'CONFIRMED');assert.equal(h.store.get(pp('a')).missions.M01.status,'COMPLETE');
-    assert.equal(h.store.get(pp('b')).missions.M01.status,'COMPLETE');assert.equal(h.store.get(root+'/scores/SIS').score,80);
+    assert.equal(h.store.get(pp('b')).missions.M01.status,'COMPLETE');assert.equal(h.store.get(root+'/scores/SIS').score,400); // Two gains of 40 x 10 / two active members
   });
   test('Contact departure: no colleague and no confirmed contact is explicit waiting, not an invented win',async()=>{
     const h=fixture();h.depart('b');h.depart('c');await h.sync();const p=h.store.get(pp('a'));

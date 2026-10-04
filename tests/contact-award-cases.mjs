@@ -37,7 +37,9 @@ export function registerContactAwardCases({test,assert,load,plain}){
     assert.deepEqual(plain(h.store.get(pp('a')).acquiredIntel),[{id:'keep',value:'do not erase'}]);
   });
   test('Contact awards: a helper whose own target does not match receives no accidental reward',async()=>{
-    const h=fixture();h.toForeign('a');h.toForeign('d');h.store.get(pp('d')).foreignContactTargetAgencyId='KGB';await h.foreign('a','d');await h.confirm('d','M07__a__d');
+    const h=fixture();h.toForeign('a');h.toForeign('d');h.store.get(pp('d')).foreignContactTargetAgencyId='KGB';
+    h.store.set(pp('k'),{...h.store.get(pp('e')),agentKey:'k',agencyId:'KGB',agentCode:'K01',uid:'uk'});
+    await h.foreign('a','d');await h.confirm('d','M07__a__d');
     assert.equal(h.store.get(pp('d')).score,0);assert.equal(h.store.has(root+'/personalAwards/M07-d'),false);assert.equal(h.store.get(pp('a')).score,40);
   });
   test('Contact awards: interrupted reciprocal confirmation changes neither contact nor scores',async()=>{

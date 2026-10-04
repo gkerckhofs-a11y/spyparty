@@ -45,8 +45,9 @@ function createContactAwards({db,Timestamp,HttpsError}){
       const ss=await tx.get(sessionRef);if(!ss.exists||!Object.hasOwn(ss.data(),"participationMode"))return {handled:false};
       const [ps,runtime,receipt]=await Promise.all([tx.get(sessionRef.collection("players").doc(playerId)),tx.get(db.collection("runtime").doc("active")),tx.get(sessionRef.collection("personalAwards").doc(`${missionId}-${playerId}`))]);
       if(ss.data().participationMode!=="EXPLICIT_V1"||ss.data().status!=="RUNNING"||!runtime.exists||runtime.data().sessionId!==sessionId)fail("La partie n'est plus en cours.");
-      if(!ps.exists||!uid||ps.data().uid!==uid)throw new HttpsError("permission-denied","Ce terminal n'est plus autorisé.");
+      if(!ps.exists)fail("Le personnage ne participe plus.");
       const p=ps.data();if(P.participationStatus(p)!=="ACTIVE")fail("Le personnage ne participe plus.");
+      if(!uid||p.uid!==uid)throw new HttpsError("permission-denied","Ce terminal n'est plus autorisé.");
       if(p.missions?.[missionId]?.status!=="COMPLETE")fail("La rencontre doit être confirmée par les deux agents avant tout gain.");
       return {handled:true,alreadyComplete:true,completed:false,points:receipt.exists?(receipt.data().personalPoints??receipt.data().points??0):0};
     });

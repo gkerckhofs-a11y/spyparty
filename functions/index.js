@@ -1115,6 +1115,10 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  if (["M01", "M07"].includes(missionId)) {
+    const previous = await contactAwards.replay({sessionId, playerId, missionId, uid: actor.uid});
+    if (previous.handled) return previous;
+  }
   // Shared M08/M09 validation: no direct payment from caller-supplied progress.
   if (["M08", "M09"].includes(missionId)) {
     const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
@@ -5580,6 +5584,8 @@ exports.startSession = onCall(async request => {
     tx.set(runtimeRef, { status: "RUNNING", updatedAt: now }, { merge: true });
   });
 
+  const started = await db.collection("sessions").doc(sessionId).get();
+  if (started.exists && started.data().eventRulesVersion === 2) await syncContactDepartureDependencies(sessionId);
   return { ok: true, sessionId, status: "RUNNING" };
 });
 
@@ -6366,7 +6372,10 @@ exports.submitFamilyContact = onCall(async request => {
     agencyId = source.agencyId;
     const familyContext = await contactDependencies.familyContext(tx, sessionRef, playerId, targetPlayerId, request.auth.uid);
 
-    if (!contactSnap.exists) {
+    const reopenSession = await tx.get(sessionRef);
+    const reopen = reopenSession.exists && reopenSession.data().eventRulesVersion === 2 &&
+      contactSnap.exists && contactSnap.data().status === "CANCELLED" && contactSnap.data().cancellationReason === "PARTICIPANT_DEPARTED";
+    if (!contactSnap.exists || reopen) {
       const now = Timestamp.now();
       tx.set(contactRef, {
         sourceMission: "M01",
@@ -6461,7 +6470,11 @@ exports.submitFamilyContact = onCall(async request => {
     const targetUpdate = updateFamily(target, targetNorm, source.agentCode, familyContext?.target);
     const sourceAward = sourceUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
     const targetAward = targetUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
-    const totalAward = sourceAward + targetAward;
+    const awardPlan = await contactAwards.prepare(tx, sessionRef, "M01", [
+      {playerId, agencyId: source.agencyId, points: sourceAward, earned: sourceUpdate.completesNow},
+      {playerId: targetPlayerId, agencyId: target.agencyId, points: targetAward, earned: targetUpdate.completesNow}
+    ]);
+    const totalAward = awardPlan ? (awardPlan.agencyTotals[source.agencyId] || 0) : sourceAward + targetAward;
 
     tx.update(sourceRef, {
       missions: sourceUpdate.next.missions,
@@ -6503,6 +6516,7 @@ exports.submitFamilyContact = onCall(async request => {
       );
     }
 
+    awardPlan?.record();
     result = {
       status: "CONFIRMED",
       message: `Contact confirmé avec l'Agent ${target.agentCode}.`,
@@ -6619,7 +6633,10 @@ exports.requestForeignContact = onCall(async request => {
       );
     }
 
-    if (contactSnap.exists) {
+    const reopenSession = await tx.get(sessionRef);
+    const reopen = reopenSession.exists && reopenSession.data().eventRulesVersion === 2 &&
+      contactSnap.exists && contactSnap.data().status === "CANCELLED" && contactSnap.data().cancellationReason === "PARTICIPANT_DEPARTED";
+    if (contactSnap.exists && !reopen) {
       const contact = contactSnap.data();
       contactDependencies.assertPendingOrConfirmed(contact);
       if (contact.status === "CONFIRMED") {
@@ -6703,8 +6720,12 @@ exports.confirmForeignContact = onCall(async request => {
   const contactRef = sessionRef.collection("contacts").doc(contactId);
   let contactData = null;
   let eligiblePlayerIds = null;
+  let atomicContact = false;
+  let nextPlayers = [];
 
   await db.runTransaction(async tx => {
+    atomicContact = false;
+    nextPlayers = [];
     const contactSnap = await tx.get(contactRef);
     if (!contactSnap.exists) {
       throw new HttpsError("not-found", "Cette demande n'existe plus.");
@@ -6727,6 +6748,39 @@ exports.confirmForeignContact = onCall(async request => {
       throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
     }
 
+    if (eligiblePlayerIds !== null) {
+      atomicContact = true;
+      if (contact.status === "CONFIRMED") { contactData = contact; return; }
+      const players = await Promise.all(contact.participantIds.map(id => tx.get(sessionRef.collection("players").doc(id))));
+      const candidates = eligiblePlayerIds.map(id => {
+        const snap = players.find(s => s.id === id);
+        return {playerId: id, agencyId: snap.data().agencyId, points: MISSION.M07.pointsAgent, earned: true};
+      });
+      const plan = await contactAwards.prepare(tx, sessionRef, "M07", candidates);
+      const agencies = [...new Set(candidates.map(c => c.agencyId))];
+      const scores = await Promise.all(agencies.map(id => tx.get(sessionRef.collection("scores").doc(id))));
+      const now = Timestamp.now();
+      for (const candidate of candidates) {
+        const snap = players.find(s => s.id === candidate.playerId), player = snap.data();
+        const otherId = contact.participantIds.find(id => id !== candidate.playerId);
+        const next = withMissionCompletion(player, "M07", {progressValue: "1/1", lastInput: contact.playerCodes?.[otherId] || "",
+          completedAt: now, pointsAwarded: candidate.points, agencyPointsAwarded: plan.byPlayer[candidate.playerId].agencyPoints,
+          awardReceiptId: "M07-" + candidate.playerId});
+        tx.update(snap.ref, {missions: next.missions, completedMissionIds: next.completedMissionIds, activeMissionIds: next.activeMissionIds,
+          score: player.score + candidate.points});
+      }
+      for (const score of scores) {
+        const delta = plan.agencyTotals[score.id];
+        tx.update(score.ref, {score: score.data().score + delta, personalPoints: score.data().personalPoints + delta, updatedAt: now});
+      }
+      tx.update(contactRef, {status: "CONFIRMED", confirmedAt: now, toUid: request.auth.uid, awardedPlayerIds: eligiblePlayerIds});
+      tx.set(playerRef.collection("notifications").doc(contactId), {status: "CONFIRMED", confirmedAt: now}, {merge: true});
+      plan.record();
+      nextPlayers = eligiblePlayerIds;
+      contactData = contact;
+      return;
+    }
+
     if (contact.status !== "CONFIRMED") {
       const now = Timestamp.now();
       tx.update(contactRef, {
@@ -6743,6 +6797,15 @@ exports.confirmForeignContact = onCall(async request => {
     contactData = contact;
   });
 
+  if (atomicContact) {
+    let nextMissionPending = false;
+    for (const id of nextPlayers) {
+      try { await ensurePersonalTimedMissionStarted(sessionId, id); } catch (_) { nextMissionPending = true; }
+    }
+    return {ok: true, status: "CONFIRMED", nextMissionPending,
+      message: "Contact étranger authentifié. Les récompenses correspondantes sont enregistrées." +
+        (nextMissionPending ? " Contactez l'organisateur si la mission suivante ne démarre pas." : "")};
+  }
   const participantIds = contactData.participantIds || [];
   for (const id of (eligiblePlayerIds ?? participantIds)) {
     const otherId = participantIds.find(x => x !== id);
@@ -9638,3 +9701,6 @@ const eventCore = require("./lib/event-rules-core");
 const eventRules = require("./lib/event-rules").createEventRules({ db, Timestamp, HttpsError });
 exports.getPlayerEventState = onCall(eventRules.getState);
 exports.submitCollectedInfo = onCall(eventRules.submitInfo);
+
+
+const contactAwards = require("./lib/contact-awards").createContactAwards({db, Timestamp, HttpsError});
