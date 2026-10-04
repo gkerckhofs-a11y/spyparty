@@ -1,4 +1,4 @@
-name: Field rules integration (no deployment)
+name: Game version integration (no deployment)
 on:
   push:
     branches: [feature/field-rules-v2]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   integrate-once:
     if: >-
-      github.event.head_commit.message == 'build: integrate the grouped field rules and verify application regressions'
+      github.event.head_commit.message == 'build: integrate contacts and infiltration for the new game version'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -21,30 +21,30 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Integrate this branch only
+      - name: Integrate remaining personal reward paths
         run: |
-          node tools/finalize-field-rules.mjs
-          node tools/integrate-field-rules.mjs
+          node tools/integrate-contact-block.mjs
+          node tools/integrate-infiltration-block.mjs
           node --check functions/index.js
-          node --check functions/lib/field-rules.js
-          node --check functions/lib/course-express-award.js
+          node --check functions/lib/contact-missions.js
+          node --check functions/lib/contact-departures.js
+          node --check functions/lib/infiltration-award.js
           node --check public/app.js
-          node --check public/field-rules-ui.js
-          node --check public/session-creation.js
+          node --check public/field-admin-ui.js
           git diff --check
           git diff --exit-code -- firebase.json .firebaserc data
-      - name: Run every local test suite
+      - name: Run every local regression suite
         run: |
-          node --test tests/*.test.mjs > /tmp/field-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/field-tests.log; tail -12 /tmp/field-tests.log; exit 1; }
-          grep -E '^# Subtest: Field|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/field-tests.log
-      - name: Save verified integration without production operations
+          node --test tests/*.test.mjs > /tmp/game-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/game-tests.log; tail -12 /tmp/game-tests.log; exit 1; }
+          grep -E '^# Subtest: Contacts V2|^# Subtest: Infiltration V2|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/game-tests.log
+      - name: Save verified integration only on this branch
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          rm tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
-          git add -u tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
-          git add functions/index.js functions/lib/field-rules.js functions/lib/registration.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js firestore.rules tests/runtime.test.mjs tests/departure-terminal.test.mjs
+          rm tools/integrate-contact-block.mjs tools/integrate-infiltration-block.mjs
+          git add -u tools/integrate-contact-block.mjs tools/integrate-infiltration-block.mjs
+          git add functions/index.js functions/lib/contact-missions.js functions/lib/contact-departures.js public/app.js public/index.html tests/runtime.test.mjs
           git diff --cached --stat
-          git commit -m "feat(gameplay): integrate collected protocols, two-post race and letter finale"
+          git commit -m "feat(gameplay): complete contact rewards, isolated-player recovery and balanced theft"
           git push origin HEAD:refs/heads/feature/field-rules-v2
           echo "TESTED_COMMIT=$(git rev-parse HEAD)"
