@@ -1,48 +1,32 @@
-name: Shared intel missions integration (no deployment)
+name: Shared intel missions and regressions (no deployment)
 on:
   push:
     branches: [feature/intel-missions-prorata]
+  pull_request:
+    branches: [feature/lot-09e-course-express-prorata, main]
 permissions:
   contents: read
+concurrency:
+  group: intel-missions-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/feature/intel-missions-prorata' &&
-      github.event.head_commit.message == 'build: integrate shared intel missions and run complete regression suite'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply verified shared integration
+      - name: Check the integrated shared code
         run: |
-          node --check tools/integrate-intel-missions.mjs
-          node tools/integrate-intel-missions.mjs
           node --check functions/index.js
           node --check functions/lib/intel-mission-awards.js
           node --check tests/intel-mission-award-cases.mjs
-          git diff --check
-          git diff --exit-code -- public functions/lib/dead-drop-award.js functions/lib/numbers-station-award.js functions/lib/safe-route-award.js functions/lib/course-express-award.js functions/lib/scoring.js functions/lib/participation.js firestore.rules firebase.json .firebaserc data
-      - name: Run real handlers and existing regressions with Firebase doubles
+      - name: Test actual handlers and existing regressions with Firebase doubles
         run: |
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs > /tmp/intel-missions-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/intel-missions-tests.log; tail -12 /tmp/intel-missions-tests.log; exit 1; }
           grep -E '^# Subtest: Intel pair|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/intel-missions-tests.log
-      - name: Save tested integration on the feature branch only
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git rm tools/integrate-intel-missions.mjs
-          git add functions/index.js functions/lib/intel-mission-awards.js tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
-          git diff --cached --stat
-          git commit -m "feat(intel): integrate both missions with verified transactional prorata"
-          git push origin HEAD:refs/heads/feature/intel-missions-prorata
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
