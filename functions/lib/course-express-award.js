@@ -1,6 +1,7 @@
 "use strict";
 const P = require("./participation");
 const Scoring = require("./scoring");
+const { assignedRaceMission } = require("./field-rules");
 const ID = "M13";
 
 /** Only EXPLICIT_V1 Course Express. The scan router verifies the QR upstream.
@@ -48,7 +49,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
     const awardEvent = sessionRef.collection("events").doc(`PRORATA_M13__${playerId}`);
     const failedEvent = sessionRef.collection("events").doc(`COURSE_EXPRESS_FAILED__${playerId}`);
     const configured = getMission();
-    const mission = { ...configured, allowedLocations: Array.isArray(configured?.allowedLocations) ? [...configured.allowedLocations] : configured?.allowedLocations };
+    const configuredMission = { ...configured, allowedLocations: Array.isArray(configured?.allowedLocations) ? [...configured.allowedLocations] : configured?.allowedLocations };
     return db.runTransaction(async tx => {
       const ss = await tx.get(sessionRef);
       if (!ss.exists || !Object.hasOwn(ss.data(), "participationMode")) return { handled: false };
@@ -60,6 +61,9 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       if (!runtime.exists || runtime.data().sessionId !== sessionId || session.status !== "RUNNING") fail("Cette partie n'est plus en cours. Aucun point de course validé.");
       if (!ps.exists) fail("Personnage introuvable. Aucune fiche recréée.");
       const player = ps.data();
+      let mission;
+      try { mission = assignedRaceMission(configuredMission, session, player); }
+      catch (_) { fail("Les deux postes de Course Express doivent être attribués avant de scanner."); }
       if (typeof actorUid !== "string" || !actorUid || player.uid !== actorUid) throw new HttpsError("permission-denied", "Ce terminal n'est plus autorisé pour ce personnage.");
       try { if (P.participationStatus(player) !== "ACTIVE") throw new Error("inactive"); }
       catch (_) { fail("Ce personnage ne participe plus à Course Express."); }

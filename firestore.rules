@@ -22,6 +22,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/sessions/$(sessionId)/players/$(playerId)).data.uid == request.auth.uid;
     }
 
+    function sameAgency(sessionId, agencyId) {
+      let m = get(/databases/$(database)/documents/sessions/$(sessionId)/memberships/$(request.auth.uid)).data;
+      let p = get(/databases/$(database)/documents/sessions/$(sessionId)/players/$(m.playerId)).data;
+      return signedIn() && m.agencyId == agencyId && p.agencyId == agencyId
+        && p.uid == request.auth.uid && p.participation.status == 'ACTIVE';
+    }
+    function newFieldSession(sessionId) {
+      return 'fieldRulesVersion' in get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+    }
+
     // MASTER : les tokens, réponses et renseignements de départ restent privés.
     match /agents/{docId} {
       allow read, write: if organizer();
@@ -40,7 +50,7 @@ service cloud.firestore {
     }
 
     match /agencies/{docId} {
-      allow read: if signedIn();
+      allow read: if organizer();
       allow write: if organizer();
     }
 
@@ -92,8 +102,13 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      match /fieldFinalPublic/{agencyId} {
+        allow read: if organizer() || (signedIn() && sameAgency(sessionId, agencyId));
+        allow write: if false;
+      }
+
       match /agencyMissions/{docId} {
-        allow read: if signedIn();
+        allow read: if organizer() || (signedIn() && (!newFieldSession(sessionId) || sameAgency(sessionId, resource.data.agencyId)));
         allow write: if false;
       }
 

@@ -136,7 +136,8 @@ async function claimPreparedParticipant({ db, sessionId, playerId, uid, token, T
     const original = data || fresh.player;
     const state = data ? data.participation : participation.createParticipation(now.toMillis());
     const next = participation.transitionParticipation(state, "JOIN", now.toMillis());
-    const patch = { participation: next, uid, claimedAt: original.claimedAt || now };
+    const patch = { participation: next, uid, claimedAt: original.claimedAt || now,
+      ...(session.fieldRulesVersion ? { fieldRulesVersion: session.fieldRulesVersion } : {}) };
     const activeDistribution = { ...summary.activeByAgency, [agencyId]: summary.activeByAgency[agencyId] + 1 };
     // No existing dossier, score or collective document is rewritten.
     if (data) tx.update(playerRef, patch);

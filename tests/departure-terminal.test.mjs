@@ -65,10 +65,11 @@ test('departure terminal: legacy document permission errors do not invent explic
   const h=setup({uid:'old'}); h.gate.watch(h.owned,()=>{}); h.subscriptions[0].error({code:'permission-denied',message:'legacy'});
   assert.equal(h.screens.length,0);
 });
-test('departure terminal: wiring routes all seven subscriptions through the gate and stops interval work',()=>{
+test('departure terminal: wiring routes all eight subscriptions including the final through the gate and stops interval work',()=>{
   const block=app.slice(app.indexOf(marker),app.indexOf('function missionMessage(',start));
   assert.equal((block.match(/\.onSnapshot\(/g)||[]).length,1);
-  assert.equal((block.match(/watch\(/g)||[]).length,7);
+  assert.equal((block.match(/watch\(/g)||[]).length,8);
+  assert.match(block,/watch\(sessionRef.collection\("fieldFinalPublic"\)/);
   assert.match(block,/playerTimer = setInterval\(\(\) => \{\s*if \(terminalClosed \|\| superseded\) return;/);
   assert.match(block,/departureControls\?\.restorePendingTo\(app\)/);
 });

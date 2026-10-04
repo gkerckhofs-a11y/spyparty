@@ -59,7 +59,7 @@ function createFieldRules({ db, Timestamp, HttpsError, getMission, normalizePlay
     const [ss, runtime, ps] = await Promise.all([tx.get(ref), tx.get(db.collection("runtime").doc("active")), tx.get(pRef)]);
     if (!ss.exists) fail("Session introuvable.");
     if (!enabled(ss.data())) return { handled: false };
-    if (!runtime.exists || runtime.data().sessionId !== sid || (running && ss.data().status !== "RUNNING")) fail("Cette partie n'est pas en cours.");
+    if (!runtime.exists || runtime.data().sessionId !== sid || !["READY", "RUNNING", "PAUSED", "FINISHED"].includes(ss.data().status) || (running && ss.data().status !== "RUNNING")) fail("Cette partie n'est pas en cours.");
     if (!ps.exists || ps.data().uid !== request.auth.uid) fail("Ce terminal ne correspond plus à ce personnage.", "permission-denied");
     if (!active(ps.data())) fail("Ce personnage a quitté la partie.");
     return { handled: true, sid, pid, ref, pRef, player: ps.data(), session: ss.data() };
@@ -85,7 +85,7 @@ function createFieldRules({ db, Timestamp, HttpsError, getMission, normalizePlay
       if (state.scannedLocations?.length) fail("Course déjà commencée sans affectation. Intervention organisateur requise.");
       const snap = await tx.get(db.collection("locations"));
       const configured = getMission("M13").allowedLocations;
-      const pool = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => l.enabled !== false && /^D\d{2}$/.test(l.id) && typeof l.name === "string" && l.name.trim() && (!configured?.length || configured.includes(l.id)));
+      const pool = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(l => l.enabled !== false && /^D\d{2}$/.test(l.id) && typeof l.name === "string" && l.name.trim() && (!configured?.length || configured.includes(l.id)));
       if (pool.length < 2) fail("Deux lieux actifs sont nécessaires pour Course Express.");
       const first = pool.splice(crypto.randomInt(pool.length), 1)[0], second = pool[crypto.randomInt(pool.length)];
       tx.update(pRef, { missions: { ...p.missions, M13: { ...state, requiredScans: 2,
@@ -179,6 +179,7 @@ function createFieldRules({ db, Timestamp, HttpsError, getMission, normalizePlay
   async function status(request) {
     const c = await db.runTransaction(async tx => {
       const c = await owner(tx, request, false); if (!c.handled) return c;
+      if (c.player.missions?.M13?.assignedLocations) assignedRaceMission(getMission("M13"), c.session, c.player);
       const member = c.ref.collection("memberships").doc(request.auth.uid);
       const old = await tx.get(member), value = { playerId: c.pid, agencyId: c.player.agencyId };
       if (!old.exists || !same(old.data(), value)) tx.set(member, value);

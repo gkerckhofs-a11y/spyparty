@@ -2,6 +2,7 @@
 
 const admin = require("firebase-admin");
 const registration = require("./lib/registration");
+const fieldRulesSupport = require("./lib/field-rules");
 const locationProofSupport = require("./lib/location-proof");
 const scanSupport = require("./lib/scan-routing");
 const intelSupport = require("./lib/intel-availability");
@@ -613,6 +614,7 @@ function personalTimedRemainingMs(session, state, mission) {
 }
 
 async function ensurePersonalTimedMissionStarted(sessionId, playerId) {
+  await fieldRules.ensureRace(sessionId, playerId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
   let activated = null;
@@ -861,12 +863,12 @@ function normalizePlayerMissions(player) {
     if (!mission || mission.type !== "QR_RACE") continue;
     const row = missions[missionId] || {};
     const scans = Array.isArray(row.scannedLocations) ? row.scannedLocations : [];
-    const required = Math.max(1, Number(mission.requiredScans || 2));
+    const required = row.assignedLocations?.length === 2 ? 2 : Math.max(1, Number(mission.requiredScans || 2));
     missions[missionId] = {
       ...row,
       scannedLocations: scans,
       requiredScans: required,
-      durationMinutes: Math.max(1, Number(mission.durationMinutes || 5)),
+      durationMinutes: Math.max(1, Number(row.durationMinutes ?? mission.durationMinutes ?? 5)),
       progressValue: `${Math.min(scans.length, required)}/${required}`
     };
   }
@@ -5120,6 +5122,9 @@ exports.createSession = onCall(async request => {
   // Opt-in only; no migration and no public/private QR credential generation here.
   Object.assign(registrationFields.session, await locationProof.creationFields(request.data || {}));
 
+  Object.assign(registrationFields.session, fieldRulesSupport.creationFields(request.data || {}));
+  if (registrationFields.session.fieldRulesVersion) registrationFields.player.fieldRulesVersion = registrationFields.session.fieldRulesVersion;
+
   const distribution = distributionFor(
     playerCount,
     appConfig.minPlayers || 12,
@@ -5224,6 +5229,9 @@ exports.createSession = onCall(async request => {
     routesAssignedAt08: now
   };
 
+  if (registrationFields.session.fieldRulesVersion) {
+    batch.set(sessionRef.collection("admin").doc("fieldRules"), fieldRules.privateConfig(agencyMap, recognitionProtocolFor, MISSION.M12.pointsAgency));
+  }
   batch.set(sessionRef, {
     sessionId,
     ...registrationFields.session,
@@ -8938,6 +8946,8 @@ exports.submitIntelMission = onCall(async request => {
 exports.submitCheckmate = onCall(async request => {
   await refreshMissionConfig();
   requireAuth(request);
+  const fieldFinal = await fieldRules.finalSubmission(request);
+  if (fieldFinal.handled) return fieldFinal;
   await departures.guard(request);
   const sessionId = clean(request.data && request.data.sessionId);
   const playerId = clean(request.data && request.data.playerId);
@@ -9616,3 +9626,47 @@ function intelMissionAwardResponse(result, intelAvailabilityPending = false) {
     nextMissionPending: !!result.nextMissionPending, intelAvailabilityPending,
     ...(result.award ? { points: result.points, agencyPoints: result.agencyPoints } : {}) };
 }
+
+
+// Requested gameplay revision. Only newly selected FIELD_V2 sessions use it.
+const fieldRules = fieldRulesSupport.createFieldRules({
+  db, Timestamp, HttpsError, getMission: id => MISSION[id], normalizePlayerMissions
+});
+exports.getFieldStatus = onCall(request => fieldRules.status(request));
+exports.submitCollectedProtocols = onCall(request => fieldRules.collect(request));
+exports.syncFieldRulesOnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : {};
+  const after = event.data?.after?.exists ? event.data.after.data() : {};
+  const signal = p => JSON.stringify({ participation: p.participation, active: p.activeMissionIds,
+    statuses: Object.fromEntries(Object.entries(p.missions || {}).map(([id,s]) => [id,s.status])) });
+  if (signal(before) === signal(after)) return;
+  const agencyId = after.agencyId || before.agencyId;
+  if (!AGENCY_ORDER.includes(agencyId)) return;
+  if (event.data?.after?.exists) await fieldRules.ensureRace(event.params.sessionId, event.params.playerId);
+  await fieldRules.syncFinal(event.params.sessionId, agencyId);
+});
+exports.syncFieldRulesOnSession = onDocumentWritten({
+  document: "sessions/{sessionId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : {};
+  const after = event.data?.after?.exists ? event.data.after.data() : {};
+  if (after.fieldRulesVersion !== fieldRulesSupport.VERSION || after.status !== "RUNNING" ||
+      (before.status === after.status && before.registrationRevision === after.registrationRevision)) return;
+  for (const id of AGENCY_ORDER) await fieldRules.syncFinal(event.params.sessionId, id);
+});
+exports.notifyFieldRules = onDocumentCreated("sessions/{sessionId}/events/{eventId}", async event => {
+  const data = event.data?.data(); if (!data) return;
+  if (data.type === "PROTOCOL_COLLECTED") {
+    await fanoutNotification(event.params.sessionId, { mode: "AGENCY", agencyId: data.targetAgencyId }, {
+      type: "SECURITY_ALERT", category: "SECURITY", priority: "IMPORTANT", title: "PROTOCOLE COMPROMIS",
+      message: `Vos phrases de reconnaissance ont été identifiées. Votre agence perd ${data.pointsLost} points.`
+    }, event.params.eventId);
+  } else if (data.type === "FIELD_FINAL_COMPLETE") {
+    await fanoutNotification(event.params.sessionId, { mode: "AGENCY", agencyId: data.agencyId }, {
+      type: "MISSION_ACTIVITY", category: "AGENCY", priority: "URGENT", title: "CHECKMATE ACCOMPLI",
+      message: `Mot de passe collectif validé : +${data.pointsAgency} points agence.`
+    }, event.params.eventId);
+  }
+});

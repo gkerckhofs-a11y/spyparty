@@ -12,6 +12,7 @@
     const refresh = el("button", "VÉRIFIER LES MODES ET JEUX DISPONIBLES"); refresh.type = "button"; refresh.id = "newSessionRefresh"; refresh.className = "button"; panel.appendChild(refresh);
     const mode = field("newSessionMode", "Mode de la nouvelle partie", "select");
     for (const [value, label] of Object.entries(MODES)) { const option = el("option", label); option.value = value; mode.appendChild(option); } mode.value = "LEGACY";
+    const penalty = field("newSessionIntelPenalty", "Pénalité maximale pour un protocole adverse identifié (nouvelles règles)"); penalty.type = "number"; penalty.min = "0"; penalty.max = "1000"; penalty.value = "30";
     const capacity = field("newSessionCapacity", "Capacité maximale d'inscriptions (mode de test)"); capacity.type = "number"; capacity.min = "12"; capacity.max = "120"; capacity.value = "120";
     const qr = field("newSessionQrSet", "Jeu de QR installé pour cette nouvelle partie", "select");
     const ack = field("newSessionTestAck", "Je prépare une session de test, pas un événement avant la recette complète."); ack.type = "checkbox"; ack.className = "";
@@ -19,7 +20,7 @@
     const info = el("p", "Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
     const status = el("p"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
-    const all = [refresh, mode, capacity, qr, ack, paper, createButton];
+    const all = [refresh, mode, capacity, qr, ack, paper, penalty, createButton];
     function alive() {
       const current = getIdentity();
       if (disposed) return false;
@@ -33,6 +34,7 @@
     function controls() {
       if (disposed) { all.forEach(n => { n.disabled = true; }); return; }
       const experimental = mode.value !== "LEGACY", secure = mode.value === "SECURE";
+      penalty.parentElement.hidden = !experimental; penalty.disabled = busy || !!pending;
       capacity.parentElement.hidden = !experimental; ack.parentElement.hidden = !experimental;
       qr.parentElement.hidden = !secure; paper.parentElement.hidden = !secure;
       refresh.disabled = busy || !!pending;
@@ -84,7 +86,11 @@
         const data = { playerCount, randomMissionCount,
           newSessionRequest: Object.freeze({ id: requestId, mode: mode.value, projectId: identity.projectId,
             expectedSessionId: options.current.sessionId, confirm: true, experimentalAcknowledged: mode.value !== "LEGACY" && ack.checked }) };
-        if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max });
+        if (mode.value !== "LEGACY") {
+          const loss = Number(penalty.value);
+          if (!Number.isSafeInteger(loss) || loss < 0 || loss > 1000) { status.textContent = "Pénalité invalide : choisissez de 0 à 1000 points."; return; }
+          Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max, fieldRulesVersion: "FIELD_V2", collectedIntelPenalty: loss });
+        }
         if (mode.value === "SECURE") Object.assign(data, { locationQrMode: "OPAQUE_V1", locationQrSetId: qr.value });
         pending = Object.freeze(data);
       }

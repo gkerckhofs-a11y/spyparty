@@ -480,6 +480,10 @@ function abandonButton(missionId) {
   return `<button class="button ghost danger-text mission-action abandon-action" data-action="abandon" data-mission="${esc(missionId)}">ABANDONNER LA MISSION</button>`;
 }
 
+let fieldFinalState = null;
+const fieldActionsPending = new Set();
+function fieldUiEnabled() { return typeof SpyFieldUI !== "undefined" && SpyFieldUI.enabled(currentSession, currentPlayer); }
+
 function personalMissionActionHtml(missionId, state) {
   if (missionId === "M01") {
     const adjustedGoal = Number(state?.effectiveRequiredContacts || state?.requiredContacts || MISSION_META.M01.requiredContacts || 2);
@@ -500,7 +504,7 @@ function personalMissionActionHtml(missionId, state) {
 
   if (meta.type === "QR_RACE") {
     const remaining = personalTimedRemainingMsClient(missionId, state || {});
-    const required = Math.max(1, Number(meta.requiredScans || 2));
+    const required = missionId === "M13" && fieldUiEnabled() ? 2 : Math.max(1, Number(meta.requiredScans || 2));
     const count = Array.isArray(state && state.scannedLocations) ? state.scannedLocations.length : 0;
     return `
       <div class="flash-countdown-wrap personal-race-countdown-wrap">
@@ -508,6 +512,7 @@ function personalMissionActionHtml(missionId, state) {
         <div class="flash-countdown personal-race-countdown" id="personalMissionCountdown">${formatCountdown(remaining)}</div>
       </div>
       <div class="notice compact mission-objective"><strong>${count}/${required}</strong> QR distinct${required > 1 ? "s" : ""} validé${count > 1 ? "s" : ""}</div>
+      ${missionId === "M13" && fieldUiEnabled() ? SpyFieldUI.race(state) : ""}
       ${scannerButton("SCANNER UN QR DE TERRAIN", missionId)}
       ${abandonButton(missionId)}
     `;
@@ -806,7 +811,7 @@ function completedPersonalFlowHtml() {
 
 function agencyOperationId() {
   const enabledIds = AGENCY_IDS.filter(id =>
-    MISSION_META[id] &&
+    !(id === "M12" && fieldUiEnabled()) && MISSION_META[id] &&
     MISSION_META[id].enabled !== false
   );
 
@@ -1590,6 +1595,7 @@ function renderMissionBoard() {
           `
     }
     ${agencyOperationHtml()}
+    ${fieldUiEnabled() ? SpyFieldUI.finale(currentPlayer, fieldFinalState) : ""}
   `;
 
   if (missionId && previousMissionId !== missionId) {
@@ -1598,6 +1604,8 @@ function renderMissionBoard() {
 }
 
 function renderIntel() {
+  const collector = document.getElementById("collectedProtocols");
+  if (collector) collector.innerHTML = fieldUiEnabled() ? SpyFieldUI.collector(currentPlayer, currentSession) : "";
 
   const box =
     document.getElementById(
@@ -3520,6 +3528,7 @@ async function runPlayer() {
       });
       const own = await call("claimAgent")({ token: storedToken });
       const { sessionId, playerId, player, missionMeta, appConfig } = own.data;
+      if (player.fieldRulesVersion === "FIELD_V2") await prepareFieldAccess(sessionId, playerId);
       applyMissionMeta(missionMeta || {});
       applyAppConfig(appConfig || {});
       renderPlayerTerminal(sessionId, playerId, player);
@@ -3549,6 +3558,7 @@ async function runPlayer() {
   try {
     const result = await call("claimAgent")({ token });
     const { sessionId, playerId, player, missionMeta, appConfig } = result.data;
+    if (player.fieldRulesVersion === "FIELD_V2") await prepareFieldAccess(sessionId, playerId);
     applyMissionMeta(missionMeta || {});
     applyAppConfig(appConfig || {});
     localStorage.setItem("SPY_SESSION_ID", sessionId);
@@ -3866,6 +3876,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
             <p class="muted">Informations confidentielles, renseignements obtenus en mission et transmissions de votre agence.</p>
           </section>
 
+          <div id="collectedProtocols"></div>
           <section class="card">
             <div class="eyebrow">Données interceptées</div>
             <h2>Rapport de force</h2>
@@ -3891,6 +3902,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
           </section>
         </div>
         <div data-panel="rules" hidden>
+          ${fieldUiEnabled() ? SpyFieldUI.rules() : ""}
 
           <section class="card">
             <div class="eyebrow">AIDE RAPIDE</div>
@@ -4041,6 +4053,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   };
 
   document.getElementById("missionBoard").onclick = handleMissionAction;
+  document.getElementById("collectedProtocols").onclick = handleMissionAction;
   document.getElementById("notifications").onclick = handleNotificationAction;
 
   renderProtocol();
@@ -4126,6 +4139,9 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (box) box.innerHTML = scoresHtml(currentScores, currentPlayer.agencyId);
   }));
 
+  if (initialPlayer.fieldRulesVersion === "FIELD_V2") playerUnsubs.push(watch(sessionRef.collection("fieldFinalPublic").doc(initialPlayer.agencyId), snap => {
+    fieldFinalState = snap.exists ? snap.data() : null; renderMissionBoard();
+  }));
   playerUnsubs.push(watch(sessionRef.collection("agencyMissions").where("agencyId", "==", initialPlayer.agencyId), snap => {
     currentAgencyMissions = {};
     snap.forEach(doc => {
@@ -4443,6 +4459,8 @@ async function handleMissionAction(event) {
   const missionId = button.dataset.mission || activePersonalMissionId();
   const sessionId = currentPlayerSessionId;
   const playerId = currentPlayerId;
+
+  if (action.startsWith("field-")) { await handleFieldAction(action, button); return; }
 
   if (action === "scan-qr") {
     openQrScanner(button.dataset.mission || "");
@@ -4775,3 +4793,43 @@ window.addEventListener("load", () => {
   }, 350);
 });
 // === BUILD 0.8 DIRECT QR + ROUTE UI END ===
+
+
+async function prepareFieldAccess(sessionId, playerId) {
+  const response = await call("getFieldStatus")({ sessionId, playerId });
+  if (!response.data?.enabled) throw new Error("Les nouvelles règles ne sont pas disponibles pour cette session.");
+  fieldFinalState = response.data.finalState;
+}
+async function handleFieldAction(action, button) {
+  if (!fieldUiEnabled() || !currentPlayerSessionId || !currentPlayerId) return;
+  const sessionId = currentPlayerSessionId, playerId = currentPlayerId;
+  const key = sessionId + ":" + playerId + ":" + action;
+  if (fieldActionsPending.has(key)) return;
+  fieldActionsPending.add(key); button.disabled = true;
+  try {
+    let response;
+    if (action === "field-refresh") {
+      response = await call("getFieldStatus")({ sessionId, playerId });
+    } else if (action === "field-final") {
+      response = await call("submitCheckmate")({ sessionId, playerId, password: document.getElementById("field-password")?.value || "" });
+    } else if (action === "field-collect") {
+      response = await call("submitCollectedProtocols")({ sessionId, playerId,
+        targetAgencyId: document.getElementById("field-target")?.value,
+        approachPhrase: document.getElementById("field-approach")?.value || "",
+        confirmationPhrase: document.getElementById("field-response")?.value || "" });
+    } else return;
+    if (currentPlayerSessionId !== sessionId || currentPlayerId !== playerId) return;
+    if (action === "field-refresh") {
+      fieldFinalState = response.data.finalState;
+      currentPlayer = { ...currentPlayer, finalPieces: response.data.pieces || [] }; renderMissionBoard();
+    } else if (action === "field-collect") {
+      const feedback = document.getElementById("field-feedback");
+      if (feedback) feedback.textContent = response.data.message || "Transmission traitée.";
+    } else missionMessage(response.data.message || "Transmission traitée.", response.data.status === "SUCCESS" ? "success" : "error");
+  } catch (error) {
+    if (currentPlayerSessionId === sessionId && currentPlayerId === playerId) {
+      const feedback = action === "field-collect" && document.getElementById("field-feedback");
+      if (feedback) feedback.textContent = errorText(error); else missionMessage(errorText(error), "error");
+    }
+  } finally { fieldActionsPending.delete(key); button.disabled = false; }
+}

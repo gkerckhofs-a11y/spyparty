@@ -85,7 +85,8 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
     const fingerprint = hash({ mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
       playerCount: data.playerCount, randomMissionCount: data.randomMissionCount,
       participantCapacity: data.participantCapacity ?? null, participationMode: data.participationMode ?? null,
-      locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null });
+      locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null,
+      ...(data.fieldRulesVersion ? { fieldRulesVersion: data.fieldRulesVersion, collectedIntelPenalty: data.collectedIntelPenalty ?? 30 } : {}) });
     return { ...meta, fingerprint, actorUid: request.auth.uid };
   }
   function receiptRef(meta) { return db.collection("sessionCreationRequests").doc(meta.id); }
