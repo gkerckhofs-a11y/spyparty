@@ -1,4 +1,4 @@
-name: Safe Route prorata integration (no deployment)
+name: Safe Route prorata verification (no deployment)
 on:
   push:
     branches: [feature/lot-09d-safe-route-prorata]
@@ -9,7 +9,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/feature/lot-09d-safe-route-prorata' &&
-      github.event.head_commit.message == 'build: integrate lot09d Safe Route after regression tests'
+      github.event.head_commit.message == 'build: verify lot09d Safe Route after raw-index correction'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
