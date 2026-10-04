@@ -53,7 +53,10 @@ function createIntelMissionAwards({ db, Timestamp, HttpsError, getMission, norma
       if (id !== missionId && old && typeof old === "object" && !Array.isArray(old) && missions[id]) {
         // Shared normalization can overwrite a previous QR_RACE clock from
         // today's configuration. Preserve stored details; only advance status.
-        missions[id] = { ...missions[id], ...old, status: missions[id].status };
+        // Keep the exact stored details of past missions, not new defaults
+        // supplied by today's normalizer. Only a pending mission may advance.
+        missions[id] = { ...old, status: ["COMPLETE", "FAILED", "ABANDONED", "DISABLED"].includes(old.status)
+          ? old.status : missions[id].status };
       }
     }
     return missions;

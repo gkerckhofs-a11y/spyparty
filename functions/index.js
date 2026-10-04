@@ -1115,6 +1115,12 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  // Shared M08/M09 validation: no direct payment from caller-supplied progress.
+  if (["M08", "M09"].includes(missionId)) {
+    const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
+      actorUid: actor.uid, answer: patch.lastInput });
+    if (resolved.handled) return resolved;
+  }
   // M13: retrieve a prior outcome only; do not fabricate visits or bypass time.
   if (missionId === "M13") {
     const previous = await courseExpressAward.replay({ sessionId, playerId, actorUid: actor.uid });
@@ -8814,7 +8820,24 @@ exports.submitIntelMission = onCall(async request => {
     throw new HttpsError("invalid-argument", "Soumission de renseignement invalide.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: intelSession } = await getActiveSession(sessionId, true);
+  if (Object.hasOwn(intelSession, "participationMode")) {
+    if (intelSession.participationMode !== "EXPLICIT_V1" || intelSession.participationSchemaVersion !== 1) {
+      throw new HttpsError("failed-precondition", "Mode de participation des renseignements inconnu.");
+    }
+    await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+    // Reconcile sources as before, without making a known answer unusable when
+    // the independent repair fails. The award still verifies the private target.
+    let intelAvailabilityPending = false;
+    try { await syncIntelAvailability(sessionId); }
+    catch (_) { intelAvailabilityPending = true; }
+    const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
+      actorUid: request.auth.uid, answer: request.data?.answer });
+    if (!resolved.handled) {
+      throw new HttpsError("failed-precondition", "La session a changé pendant la transmission. Aucun résultat confirmé.");
+    }
+    return intelMissionAwardResponse(resolved, intelAvailabilityPending);
+  }
   await syncIntelAvailability(sessionId);
   const { ref: playerRef, player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
   const mission = MISSION[missionId];
@@ -9558,4 +9581,38 @@ async function finishCourseExpressOutcome(result, sessionId, playerId) {
     } catch (_) { result.nextMissionPending = true; }
   }
   return result;
+}
+
+
+// Shared block for both intel missions. M04 deliberately remains unweighted.
+const intelMissionAwards = require("./lib/intel-mission-awards").createIntelMissionAwards({
+  db, Timestamp, HttpsError, getMission: id => MISSION[id],
+  normalizePlayerMissions, withMissionCompletion, normalizeAnswer
+});
+async function submitIntelMissionAward(input) {
+  const result = await intelMissionAwards.submit(input);
+  if (result.handled && result.status === "SUCCESS" && result.award) {
+    try {
+      await ensurePersonalTimedMissionStarted(input.sessionId, input.playerId);
+      result.nextMissionPending = false;
+    } catch (_) { result.nextMissionPending = true; }
+  }
+  return result;
+}
+function intelMissionAwardResponse(result, intelAvailabilityPending = false) {
+  let message;
+  if (result.status === "FAIL") {
+    message = "Renseignement non authentifié. Votre source est peut-être mal informée… ou elle vous ment.";
+  } else if (result.historicalCompletion) {
+    message = "Cette mission était déjà accomplie. Aucun gain recalculé.";
+  } else if (result.alreadyComplete) {
+    message = "Réussite déjà enregistrée. Aucun nouveau versement.";
+  } else {
+    message = `${MISSION[result.missionId].name} accomplie. +${result.points} points personnels et +${Number(result.agencyPoints.toFixed(2))} points agence.`;
+  }
+  if (result.nextMissionPending) message += " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas.";
+  if (intelAvailabilityPending) message += " La mise à jour des sources reste à vérifier par l'organisateur.";
+  return { ok: true, status: result.status, message, alreadyComplete: !!result.alreadyComplete,
+    nextMissionPending: !!result.nextMissionPending, intelAvailabilityPending,
+    ...(result.award ? { points: result.points, agencyPoints: result.agencyPoints } : {}) };
 }
