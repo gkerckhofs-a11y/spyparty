@@ -1115,6 +1115,12 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  // M05 can only be completed by its ordered scan transaction. This entry may
+  // recover an existing receipt, never trust caller-supplied route progress.
+  if (missionId === "M05") {
+    const previous = await safeRouteAward.replay({ sessionId, playerId, actorUid: actor.uid });
+    if (previous.handled) return finishSafeRouteOutcome(previous, sessionId, playerId);
+  }
   const mission = MISSION[missionId];
   if (!mission || mission.scope !== "PERSONAL") {
     throw new HttpsError("invalid-argument", "Mission personnelle inconnue.");
@@ -6769,7 +6775,9 @@ async function stageVisitAnswer(sessionId, playerId, missionId, locationId) {
   return staged;
 }
 
-async function processSequenceScan(sessionId, playerId, locationId) {
+async function processSequenceScan(sessionId, playerId, locationId, actor = {}) {
+  const result = await safeRouteAward.scan({ sessionId, playerId, locationId, actorUid: actor.uid });
+  if (result.handled) return finishSafeRouteOutcome(result, sessionId, playerId);
   const mission = MISSION.M05;
   const playerRef = db.collection("sessions").doc(sessionId).collection("players").doc(playerId);
   const playerSnap = await playerRef.get();
@@ -7649,8 +7657,9 @@ exports.scanLocation = onCall(async request => {
   }
 
 
-  const sequence = routeAllows("M05") ? await processSequenceScan(sessionId, playerId, locationId) : null;
+  const sequence = routeAllows("M05") ? await processSequenceScan(sessionId, playerId, locationId, { uid: request.auth.uid }) : null;
   if (sequence && sequence.handled) {
+    const required = sequence.required || MISSION.M05.route.length;
     if (sequence.wrongOrder) {
       return {
         ok: true,
@@ -7659,7 +7668,7 @@ exports.scanLocation = onCall(async request => {
           screenType: "SEQUENCE",
           tone: "pending",
           classification: "OPÉRATION EN COURS",
-          stateLabel: `ÉTAPE ${sequence.currentIndex}/3`,
+          stateLabel: `ÉTAPE ${sequence.currentIndex}/${required}`,
           message: "Ce point appartient peut-être au réseau, mais ce n'est pas votre prochain relais.",
           instruction: `Prochain point attendu : ${sequence.expected}. Votre progression est conservée.`
         })
@@ -7674,9 +7683,13 @@ exports.scanLocation = onCall(async request => {
           screenType: "SUCCESS",
           tone: "success",
           classification: "MISSION ACCOMPLIE",
-          stateLabel: "3/3 RELAIS VALIDÉS",
+          stateLabel: `${required}/${required} RELAIS VALIDÉS`,
           message: "La route sécurisée est complète.",
-          instruction: `+${MISSION.M05.pointsAgent} points personnels ajoutés à votre dossier.`
+          instruction: (sequence.historicalCompletion ? "Safe Route était déjà accomplie. Aucun gain recalculé."
+            : sequence.alreadyComplete ? "Gain Safe Route déjà enregistré. Aucun nouveau versement."
+            : `+${sequence.points ?? MISSION.M05.pointsAgent} points personnels ajoutés à votre dossier.` +
+              (Number.isFinite(sequence.agencyPoints) ? ` +${Number(sequence.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "")) +
+            (sequence.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
         })
       };
     }
@@ -7688,7 +7701,7 @@ exports.scanLocation = onCall(async request => {
         screenType: "SEQUENCE",
         tone: "success",
         classification: "OPÉRATION EN COURS",
-        stateLabel: `ÉTAPE ${sequence.currentIndex}/3 VALIDÉE`,
+        stateLabel: `ÉTAPE ${sequence.currentIndex}/${required} VALIDÉE`,
         message: "Le relais est confirmé et la route reste sécurisée.",
         instruction: `Prochain relais : ${sequence.nextLocation}.`
       })
@@ -9496,4 +9509,20 @@ function numbersStationResponse(result) {
     operation: operationBase("M06", location, { screenType: "SUCCESS", tone: "success", classification: "MISSION ACCOMPLIE",
       stateLabel: "OBJECTIF VALIDÉ", message: result.alreadyComplete ? "Votre réussite est conservée." : "Le code transmis a été accepté par votre agence.",
       instruction, intelReward: result.intelReward || null }) };
+}
+
+
+// Lot 09d: Safe Route only. Eyes Only deliberately stays unweighted.
+const safeRouteAward = require("./lib/safe-route-award").createSafeRouteAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M05,
+  normalizePlayerMissions, withMissionCompletion
+});
+async function finishSafeRouteOutcome(result, sessionId, playerId) {
+  if (result.award) {
+    try {
+      await ensurePersonalTimedMissionStarted(sessionId, playerId);
+      result.nextMissionPending = false;
+    } catch (_) { result.nextMissionPending = true; }
+  }
+  return result;
 }

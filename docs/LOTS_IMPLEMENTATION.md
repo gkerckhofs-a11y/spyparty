@@ -1,5 +1,7 @@
 # Spy Party — reprise en petits lots
 
+> Décision utilisateur prioritaire du 4 octobre 2026 : **Eyes Only / M04 reste sans prorata**, montant configuré brut pour le joueur et pour l’agence. Le lot 09c proposé n’a pas été intégré et ne doit pas être relancé. M03 et M06 gardent leur prorata ; la suite reprend sur M05 (09d).
+
 Demande de Guilz : segmenter le développement après deux tentatives interrompues.
 Référence fonctionnelle : ticket #2 ; prorata et renouvellement des QR de lieux approuvés dans la conversation.
 
@@ -450,3 +452,24 @@ Attention : seules M03 et M06 sont maintenant pondérées. Le classement demeure
 Références primaires vérifiées le 4 octobre 2026 : Firebase transactions https://firebase.google.com/docs/firestore/manage-data/transactions et callable https://firebase.google.com/docs/functions/callable. Les transactions exigent les lectures avant écritures et peuvent rejouer leur callback ; les tests de replay injecté ne prouvent pas la concurrence réelle du service. La configuration de récompense est capturée pour l’appel, pas verrouillée dans son document maître pendant toute la requête.
 
 Aucun déploiement, appel Firebase réel, migration, QR/donnée réelle modifiée, changement de règles ou fusion dans main. Arrêt après 09b. Prochaine passe bornée : 09c, Eyes Only / M04 si le prochain audit confirme le chemin, avec son télégramme et ses étapes conservés. Ne pas recommencer 01–09b ni enchaîner toutes les récompenses.
+
+
+## Lot 09d — Safe Route / M05, après exception M04
+
+La progression M05 en EXPLICIT_V1 et son dernier gain passent par safe-route-award.js. L’ordre de la route configurée est conservé ; les étapes déjà enregistrées ne sont pas réinitialisées. Chaque scan relit la session RUNNING, le propriétaire, la participation et l’indice actuel de progression avant de décider du point attendu. Un mauvais ordre, un ancien point ou un lieu hors route ne modifient rien dans ce traitement ; le journal générique de scan du moteur reste distinct.
+
+Les étapes intermédiaires enregistrent uniquement la fiche et un événement SAFE_ROUTE_STEP. Le dernier relais valide la mission, le score personnel brut, la contribution agence pondérée, le reçu personalAwards/M05-joueur et l’événement PRORATA_M05__joueur dans une même transaction. L’effectif ACTIVE est celui de l’agence relu lors du gain, pas le quota préparé ni les UID/caches/paramètres du client. Formule du calculateur inchangée : brut / participants actifs × 10 ; pas d’arrondi stocké. Les bonus collectifs, indices, autres agences et chronos présents restent conservés.
+
+Le reçu garde montant brut/personnel/agence, effectif, règle/version, révisions, totaux avant/après et copie de la route utilisée à la réussite. Une nouvelle invocation trouve le reçu sans nouveau paiement ni recalcul après départ/configuration modifiée. Une mission remise à ACTIVE malgré un reçu échoue fermée. Ancienne réussite sans reçu : aucun gain réinjecté ou migration. Le helper générique ne peut pas fabriquer les derniers relais via un progressIndex/lastLocation fourni : en M05 explicite il relit uniquement une réussite déjà enregistrée ; l’attribution initiale exige le traitement de scan.
+
+Résultat de mission : points personnels et contribution agence distingués ; nombre de relais issu de la configuration/résultat au lieu d’un 3 en dur dans l’écran de scan. Le prochain chrono habituel est demandé après commit ; nextMissionPending distingue une erreur de ce suivi d’un gain déjà enregistré. Pas de nouvelle tâche durable. Les QR et leur preuve restent vérifiés par le routage existant avant le traitement ; la preuve QR et les effets de mission ne sont pas une transaction unique.
+
+Compatibilité : anciennes sessions sans participationMode conservent le traitement ordonné et non pondéré. M04 demeure sans prorata par décision explicite, confirmée par test du montant brut. Ses postes, son télégramme et ses étapes ne sont pas modifiés. M03/M06/scoring/participation ne sont pas réécrits. Seules M03/M05/M06 sont pondérées à ce stade ; les autres gains et transferts restent à raccorder. Le classement global n’est pas encore final et M04 est désormais une exception voulue, pas un oubli.
+
+Limites précises : la route de configuration est capturée par appel, mais non verrouillée entre plusieurs scans. Les anciennes progressions sans journal sont acceptées comme état serveur existant, sans fabrication de preuves historiques. Un parcours comportant deux étapes consécutives identiques ne distingue pas, sans identifiant de requête supplémentaire, un nouveau scan physique d’une répétition réseau ; la protection du reçu concerne toujours le paiement final. Les recettes existantes supposent la route normale à relais distincts. Les callbacks relancés dans les tests simulent des conflits contrôlés, pas une concurrence Firestore réelle.
+
+Vérifications : vrais scanLocation, processSequenceScan, helper générique et module, sous doublures Firestore. Scans sécurisés, ordre erroné, répétitions, effectifs, configuration changée, reçu conservé, étapes atomiques, rollback et retry injectés. Les suites des lots précédents sont relancées sans les retirer ; chiffres exacts consignés dans la PR après lecture des logs. Aucune validation sur téléphone, émulateur ou caméra physique dans cette passe.
+
+Références techniques consultées le 4 octobre 2026 : documentation Firebase Transactions and batched writes https://firebase.google.com/docs/firestore/manage-data/transactions ; Call functions from your app https://firebase.google.com/docs/functions/callable. Les lectures transactionnelles précèdent les écritures, et le callback peut être réexécuté. Ces garanties documentées ne constituent pas une preuve de recette de l’application.
+
+Aucun déploiement, fusion dans main, migration, session réelle créée ni donnée réelle modifiée. La passe est limitée à M05. Prochaine phase : M13 / Course Express avec son chrono et sa déduplication, puis autres gains et transferts avant recette d’intégration. Ne pas réintroduire le prorata M04. Maintenir les sujets ouverts : permissions inter-agences, double activation M11, M01 isolé, paires annulées, indices finaux, affichage global et validation émulateur/appareils.
