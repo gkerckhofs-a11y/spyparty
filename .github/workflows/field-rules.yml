@@ -23,9 +23,7 @@ jobs:
           package-manager-cache: false
       - name: Integrate this branch only
         run: |
-          node --check tools/finalize-field-rules.mjs
           node tools/finalize-field-rules.mjs
-          node --check tools/integrate-field-rules.mjs
           node tools/integrate-field-rules.mjs
           node --check functions/index.js
           node --check functions/lib/field-rules.js
@@ -35,15 +33,16 @@ jobs:
           node --check public/session-creation.js
           git diff --check
           git diff --exit-code -- firebase.json .firebaserc data
-      - name: Run shared scenario checks and existing regressions
+      - name: Run every local test suite
         run: |
-          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/field-rules-ui.test.mjs > /tmp/field-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/field-tests.log; tail -12 /tmp/field-tests.log; exit 1; }
+          node --test tests/*.test.mjs > /tmp/field-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/field-tests.log; tail -12 /tmp/field-tests.log; exit 1; }
           grep -E '^# Subtest: Field|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/field-tests.log
       - name: Save verified integration without production operations
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git rm tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
+          rm tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
+          git add -u tools/integrate-field-rules.mjs tools/finalize-field-rules.mjs
           git add functions/index.js functions/lib/field-rules.js functions/lib/registration.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js firestore.rules tests/runtime.test.mjs tests/departure-terminal.test.mjs
           git diff --cached --stat
           git commit -m "feat(gameplay): integrate collected protocols, two-post race and letter finale"
