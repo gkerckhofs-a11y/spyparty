@@ -1,0 +1,24 @@
+name: Field rules preparation (no deployment)
+on:
+  push:
+    branches: [feature/field-rules-v2]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Locate exact code entrypoints without Firebase access
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const files=['functions/index.js','public/app.js','functions/lib/registration.js','functions/lib/terminal-recovery.js','functions/lib/departures.js','functions/lib/contact-departures.js','functions/lib/flash-departures.js','functions/lib/full-cell.js','public/session-creation.js'];
+          const words=/syncAgencyCollectiveChain|claimAgent|playerId\}|onDocumentWritten|onDocumentCreated|ensurePersonalTimedMissionStarted|confirmForeign|confirmFamily|submitFamily|familyContact|requestForeign|confirmContact|submitCheckmate|case "checkmate"|action === "checkmate"|collection\("agencies"\)|collection\("agencyMissions"\)|renderPlayerTerminal|function renderRules|function applyPlayer|sessionRef\.update|postClaim/;
+          for(const file of files){const rows=fs.readFileSync(file,'utf8').split('\n');console.log('\nFILE',file,rows.length);rows.forEach((s,i)=>{if(words.test(s))console.log(i+1,s.trim());});}
+          const rows=fs.readFileSync('functions/index.js','utf8').split('\n');let a=rows.findIndex(s=>s.includes('async function syncAgencyCollectiveChain('));let b=rows.findIndex((s,i)=>i>a&&/^(async )?function |^exports\./.test(s));console.log('\nCOLLECTIVE CHAIN\n'+rows.slice(a,b<0?undefined:b).join('\n'));
+          console.log('\nCONFIG\n'+fs.readFileSync('functions/package.json','utf8')+'\n'+fs.readFileSync('firebase.json','utf8'));
+          NODE
