@@ -16,10 +16,13 @@
     const qr = field("newSessionQrSet", "Jeu de QR installé pour cette nouvelle partie", "select");
     const ack = field("newSessionTestAck", "Je prépare une session de test, pas un événement avant la recette complète."); ack.type = "checkbox"; ack.className = "";
     const paper = field("newSessionQrAck", "J'ai vérifié que les QR imprimés correspondent au jeu choisi."); paper.type = "checkbox"; paper.className = "";
+    const newRules = field("newEventRules", "Nouvelles règles : phrases collectées, deux lieux assignés, Checkmate par lettres."); newRules.type = "checkbox"; newRules.checked = true; newRules.className = "";
+    const penalty = field("newPhrasePenalty", "Points retirés pour une phrase authentifiée"); penalty.type = "number"; penalty.min = "0"; penalty.max = "500"; penalty.value = "30";
+    const tolerance = field("newPhraseThreshold", "Seuil de ressemblance de la phrase (80 à 100 %)"); tolerance.type = "number"; tolerance.min = "80"; tolerance.max = "100"; tolerance.value = "90";
     const info = el("p", "Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
     const status = el("p"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
-    const all = [refresh, mode, capacity, qr, ack, paper, createButton];
+    const all = [refresh, mode, capacity, qr, ack, paper, createButton, newRules, penalty, tolerance];
     function alive() {
       const current = getIdentity();
       if (disposed) return false;
@@ -33,6 +36,9 @@
     function controls() {
       if (disposed) { all.forEach(n => { n.disabled = true; }); return; }
       const experimental = mode.value !== "LEGACY", secure = mode.value === "SECURE";
+      newRules.parentElement.hidden = !experimental;
+      penalty.parentElement.hidden = tolerance.parentElement.hidden = !experimental || !newRules.checked;
+      newRules.disabled = penalty.disabled = tolerance.disabled = busy || !!pending;
       capacity.parentElement.hidden = !experimental; ack.parentElement.hidden = !experimental;
       qr.parentElement.hidden = !secure; paper.parentElement.hidden = !secure;
       refresh.disabled = busy || !!pending;
@@ -47,6 +53,7 @@
     }
     function changed() { if (!alive() || pending) return; ack.checked = false; paper.checked = false; controls(); }
     mode.onchange = changed;
+    newRules.onchange = controls;
     qr.onchange = () => { paper.checked = false; controls(); };
     ack.onchange = paper.onchange = capacity.oninput = controls;
     refresh.onclick = async () => {
@@ -86,6 +93,11 @@
             expectedSessionId: options.current.sessionId, confirm: true, experimentalAcknowledged: mode.value !== "LEGACY" && ack.checked }) };
         if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max });
         if (mode.value === "SECURE") Object.assign(data, { locationQrMode: "OPAQUE_V1", locationQrSetId: qr.value });
+        if (mode.value !== "LEGACY" && newRules.checked) {
+          const points = Number(penalty.value), threshold = Number(tolerance.value) / 100;
+          if (!Number.isSafeInteger(points) || points < 0 || points > 500 || !Number.isFinite(threshold) || threshold < .8 || threshold > 1) { status.textContent = "Vérifiez la pénalité et le seuil de ressemblance."; return; }
+          data.eventRules = Object.freeze({ version: 2, phrasePenalty: points, phraseTolerance: threshold });
+        }
         pending = Object.freeze(data);
       }
       const request = pending; busy = true; controls();

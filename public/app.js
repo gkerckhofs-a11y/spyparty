@@ -499,6 +499,10 @@ function personalMissionActionHtml(missionId, state) {
   const meta = MISSION_META[missionId] || {};
 
   if (meta.type === "QR_RACE") {
+    const targeted = missionId === "M13" && currentSession?.eventRulesVersion === 2;
+    const targets = targeted && Array.isArray(currentPlayer?.courseTargets) ? currentPlayer.courseTargets : [];
+    const targetHtml = targeted ? '<div class="notice compact mission-objective"><strong>VOS DEUX LIEUX ASSIGNÉS</strong><br>' +
+      (targets.length === 2 ? targets.map(t => esc(t.name) + ' · ' + esc(t.id)).join('<br>') : 'Affectation en cours. Actualisez le terminal.') + '</div>' : '';
     const remaining = personalTimedRemainingMsClient(missionId, state || {});
     const required = Math.max(1, Number(meta.requiredScans || 2));
     const count = Array.isArray(state && state.scannedLocations) ? state.scannedLocations.length : 0;
@@ -508,7 +512,8 @@ function personalMissionActionHtml(missionId, state) {
         <div class="flash-countdown personal-race-countdown" id="personalMissionCountdown">${formatCountdown(remaining)}</div>
       </div>
       <div class="notice compact mission-objective"><strong>${count}/${required}</strong> QR distinct${required > 1 ? "s" : ""} validé${count > 1 ? "s" : ""}</div>
-      ${scannerButton("SCANNER UN QR DE TERRAIN", missionId)}
+      ${targetHtml}
+      ${!targeted || targets.length === 2 ? scannerButton(targeted ? "SCANNER UN DE MES DEUX LIEUX" : "SCANNER UN QR DE TERRAIN", missionId) : ""}
       ${abandonButton(missionId)}
     `;
   }
@@ -760,7 +765,7 @@ function personalMissionCard(missionId) {
           <h2>${esc(meta.icon || "◆")} ${esc(meta.name || missionId)}</h2>
           <span class="badge live">EN COURS</span>
         </div>
-        <p class="mission-brief">${esc(meta.instruction || "")}</p>
+        <p class="mission-brief">${esc(missionId === "M13" && currentSession?.eventRulesVersion === 2 ? "Rejoignez vos deux lieux assignés et scannez leurs QR avant la fin du compte à rebours. Aucun autre lieu ne compte." : meta.instruction || "")}</p>
         <div class="badges compact-badges">
           <span class="badge">+${Number(meta.points || meta.pointsAgent || 0)} PTS PERSO</span>
           ${Number(meta.pointsAgency || 0) > 0 ? `<span class="badge live">${missionId === "M14" ? `VOL ${Number(meta.pointsAgency || 0)} PTS AGENCE` : `+${Number(meta.pointsAgency || 0)} PTS AGENCE`}</span>` : ""}
@@ -1293,6 +1298,7 @@ function agencyOperationHtml() {
       }
     `;
   } else if (missionId === "M12") {
+    if (currentSession?.eventRulesVersion === 2) return "";
     action = `
       <div class="checkmate-grid">
         <input class="input compact-input" id="check-target" placeholder="IDENTITÉ DE LA CIBLE">
@@ -3784,11 +3790,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   if (typeof locationRenderGeneration !== "undefined") locationRenderGeneration++;
   if (disposeDepartureTerminal) disposeDepartureTerminal();
   stopPlayerListeners();
-  let terminalClosed = false, superseded = false, departureControls = null;
-  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); };
+  let terminalClosed = false, superseded = false, departureControls = null, eventControls = null;
+  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); eventControls?.dispose(); };
   const closeTerminal = (message, status = "ACCESS_LOST") => {
     if (superseded) return;
     terminalClosed = true;
+    eventControls?.dispose();
     stopPlayerListeners();
     try { closeQrScanner(); } catch (_) {}
     currentPlayer = null;
@@ -4055,6 +4062,10 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
 
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
+  if (typeof SpyEventRules !== "undefined") eventControls = SpyEventRules.mount({
+    host: app.querySelector('[data-panel="terminal"]'), missionHost: app.querySelector('[data-panel="missions"]'), rulesHost: app.querySelector('[data-panel="rules"]'), call,
+    getContext: () => ({ sessionId: currentPlayerSessionId, playerId: currentPlayerId, player: currentPlayer, session: currentSession })
+  });
 
   playerUnsubs.push(
     watch(sessionRef.collection("public").doc("appConfig"), snap => {
@@ -4076,6 +4087,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   playerUnsubs.push(watch(playerRef, snap => {
     if (!snap.exists) return;
     currentPlayer = snap.data();
+    eventControls?.refresh();
     const participationStatus = currentPlayer.participation?.status;
     if (["LEFT", "REMOVED"].includes(participationStatus)) {
       closeTerminal(participationStatus === "LEFT"
@@ -4098,6 +4110,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   playerUnsubs.push(watch(sessionRef, snap => {
     if (!snap.exists) return;
     currentSession = snap.data();
+    eventControls?.refresh();
     departureControls?.refresh();
 
     if (

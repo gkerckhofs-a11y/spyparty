@@ -39,8 +39,10 @@ service cloud.firestore {
       allow read, write: if organizer();
     }
 
+    // Protocol phrases must not be readable from every signed-in phone.
+    // Each player already receives their own protocol in their private dossier.
     match /agencies/{docId} {
-      allow read: if signedIn();
+      allow read: if organizer();
       allow write: if organizer();
     }
 

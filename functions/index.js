@@ -3202,6 +3202,10 @@ async function syncAgencyCollectiveChain(
       ? m11Snap.data()
       : m11;
 
+  // The new letter finale is independent of the former four-answer gate.
+  const finalRulesSession = await sessionRef.get();
+  if (finalRulesSession.exists && finalRulesSession.data().eventRulesVersion === 2) return;
+
   /*
    * M11 → M12
    */
@@ -5183,6 +5187,9 @@ exports.createSession = onCall(async request => {
     adaptiveNetworks.M09 = buildAdaptiveIntelNetwork(selected, "M09", MISSION.M09, 2);
   }
 
+  const eventSetup = await eventRules.prepareCreation(request.data || {},
+    Object.fromEntries(AGENCY_ORDER.map(id => [id, recognitionProtocolFor(id, agencyMap[id] || {})])),
+    PERSONAL_MISSION_IDS.filter(id => MISSION[id].enabled !== false), MISSION.M12.pointsAgency);
   const sessionId = sessionIdNow();
   const sessionRef = db.collection("sessions").doc(sessionId);
   const batch = sessionCreation.draft(creationContext, sessionRef, request);
@@ -5227,6 +5234,7 @@ exports.createSession = onCall(async request => {
   batch.set(sessionRef, {
     sessionId,
     ...registrationFields.session,
+    ...(eventSetup ? eventSetup.session : {}),
     status: "READY",
     playerCount,
     distribution,
@@ -5242,6 +5250,8 @@ exports.createSession = onCall(async request => {
       Object.entries(adaptiveNetworks).map(([id, network]) => [id, safeIntelNetworkSummary(network)])
     )
   });
+
+  if (eventSetup) batch.set(sessionRef.collection("privateEventState").doc("rules"), eventSetup.privateRules);
 
   for (const agencyId of AGENCY_ORDER) {
     batch.set(sessionRef.collection("scores").doc(agencyId), {
@@ -5404,6 +5414,7 @@ exports.createSession = onCall(async request => {
     batch.set(sessionRef.collection("players").doc(agent.id), {
       agentKey: agent.id,
       ...registrationFields.player,
+      ...(eventSetup ? { eventRulesVersion: 2, courseTargets: eventCore.pair(eventSetup.privateRules.locations) } : {}),
       agencyId: item.agencyId,
       agencyName: agency.name || item.agencyId,
       foreignContactTargetAgencyId,
@@ -5513,6 +5524,7 @@ exports.createSession = onCall(async request => {
 
   const creationResult = {
     ok: true,
+    ...(eventSetup ? { eventRulesVersion: 2 } : {}),
     sessionId,
     playerCount,
     distribution,
@@ -6849,6 +6861,8 @@ async function processSequenceScan(sessionId, playerId, locationId, actor = {}) 
 }
 
 async function processQrRaceScan(sessionId, playerId, locationId, expectedMissionId = "", actor = {}) {
+  // Allocate without using the scanned location. This never starts or resets a timer.
+  if (actor.uid) await eventRules.ensureCourse({ auth: { uid: actor.uid }, data: { sessionId, playerId } });
   const resolved = await courseExpressAward.scan({ sessionId, playerId, locationId,
     expectedMissionId: expectedMissionId || "M13", actorUid: actor.uid });
   if (resolved.handled) return finishCourseExpressOutcome(resolved, sessionId, playerId);
@@ -8949,7 +8963,8 @@ exports.submitCheckmate = onCall(async request => {
     throw new HttpsError("invalid-argument", "Transmission finale incomplète.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: finalSession } = await getActiveSession(sessionId, true);
+  if (eventRules.version(finalSession)) return eventRules.submitPassword(request);
   const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const missionRef = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
@@ -9616,3 +9631,10 @@ function intelMissionAwardResponse(result, intelAvailabilityPending = false) {
     nextMissionPending: !!result.nextMissionPending, intelAvailabilityPending,
     ...(result.award ? { points: result.points, agencyPoints: result.agencyPoints } : {}) };
 }
+
+
+// New event mechanics are explicit session policy, never a live migration.
+const eventCore = require("./lib/event-rules-core");
+const eventRules = require("./lib/event-rules").createEventRules({ db, Timestamp, HttpsError });
+exports.getPlayerEventState = onCall(eventRules.getState);
+exports.submitCollectedInfo = onCall(eventRules.submitInfo);

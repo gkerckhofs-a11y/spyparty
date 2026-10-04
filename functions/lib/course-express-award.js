@@ -48,7 +48,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
     const awardEvent = sessionRef.collection("events").doc(`PRORATA_M13__${playerId}`);
     const failedEvent = sessionRef.collection("events").doc(`COURSE_EXPRESS_FAILED__${playerId}`);
     const configured = getMission();
-    const mission = { ...configured, allowedLocations: Array.isArray(configured?.allowedLocations) ? [...configured.allowedLocations] : configured?.allowedLocations };
+    const baseMission = { ...configured, allowedLocations: Array.isArray(configured?.allowedLocations) ? [...configured.allowedLocations] : configured?.allowedLocations };
     return db.runTransaction(async tx => {
       const ss = await tx.get(sessionRef);
       if (!ss.exists || !Object.hasOwn(ss.data(), "participationMode")) return { handled: false };
@@ -65,6 +65,12 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       catch (_) { fail("Ce personnage ne participe plus à Course Express."); }
       if (!["SIS", "CIA", "KGB", "SDECE"].includes(player.agencyId)) fail("Agence Course Express invalide.");
       if (expectedMissionId !== "M13") fail("La mission choisie ne correspond pas à Course Express.");
+      let mission = baseMission;
+      if (session.eventRulesVersion === 2) {
+        const targets = player.courseTargets;
+        if (!Array.isArray(targets) || targets.length !== 2 || targets[0]?.id === targets[1]?.id || targets.some(t => !/^D\d{2}$/.test(t?.id))) fail("Affectation des deux lieux absente ou incohérente. Actualisez votre terminal.");
+        mission = { ...baseMission, requiredScans: 2, allowedLocations: targets.map(t => t.id), ordered: false };
+      }
       const raw = player.missions?.M13 || {};
       const scans = Object.hasOwn(raw, "scannedLocations") ? raw.scannedLocations : [];
       if (!locations(scans)) fail("Historique des points de course invalide. Aucun doublon supprimé ou point inventé.");

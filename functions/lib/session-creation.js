@@ -1,6 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const Pack = require("./location-qr-pack");
+const EventCore = require("./event-rules-core");
 const MODES = Object.freeze(["LEGACY", "EXPLICIT", "SECURE"]);
 const id = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -82,7 +83,11 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
         if (data.locationQrMode !== "OPAQUE_V1" || !id(data.locationQrSetId) || data.locationQrSetId.length > 64) fail("invalid-argument", "Choisissez un jeu de QR sécurisé installé.");
       } else if (own("locationQrMode") || own("locationQrSetId")) fail("invalid-argument", "Ce mode conserve les QR historiques ; aucun jeu sécurisé ne doit être transmis.");
     }
-    const fingerprint = hash({ mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
+    let eventRules;
+    try { eventRules = EventCore.options(data.eventRules); }
+    catch (_) { fail("invalid-argument", "Règles d'opération invalides."); }
+    if (eventRules && meta.mode === "LEGACY") fail("invalid-argument", "Les nouvelles règles exigent les inscriptions souples.");
+    const fingerprint = hash({ eventRules, mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
       playerCount: data.playerCount, randomMissionCount: data.randomMissionCount,
       participantCapacity: data.participantCapacity ?? null, participationMode: data.participationMode ?? null,
       locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null });
