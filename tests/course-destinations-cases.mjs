@@ -47,7 +47,7 @@ export function registerCourseDestinationCases({ test, assert, load, plain }) {
   test('Assigned Course: a late participant gets a pair; recovery, departure and return never reroll an existing pair',async()=>{
     const h=fixture();await h.activate();const pair=plain(h.state().destinations);h.store.get(pp('p0')).uid='new-phone';await h.activate();assert.deepEqual(plain(h.state().destinations),pair);
     h.store.get(pp('p0')).participation=P.transitionParticipation(active(),'LEAVE',3);await h.activate();assert.deepEqual(plain(h.state().destinations),pair);
-    h.store.get(pp('p0')).participation=P.transitionParticipation(h.store.get(pp('p0')).participation,'REJOIN',4);await h.activate();assert.deepEqual(plain(h.state().destinations),pair);
+    h.store.get(pp('p0')).participation=P.transitionParticipation(h.store.get(pp('p0')).participation,'REINSTATE',4);await h.activate();assert.deepEqual(plain(h.state().destinations),pair);
     await h.activate('p1');assert.equal(h.state('p1').destinations.length,2);
   });
   test('Assigned Course: READY, PAUSED, FINISHED and nonparticipants do not draw places or start a timer',async()=>{

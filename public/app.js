@@ -500,7 +500,8 @@ function personalMissionActionHtml(missionId, state) {
 
   if (meta.type === "QR_RACE") {
     const remaining = personalTimedRemainingMsClient(missionId, state || {});
-    const required = Math.max(1, Number(meta.requiredScans || 2));
+    const assigned = missionId === "M13" && (state?.destinationMode === "ASSIGNED_PAIR_V1" || currentSession?.courseExpressMode === "ASSIGNED_PAIR_V1");
+    const required = assigned ? 2 : Math.max(1, Number(meta.requiredScans || 2));
     const count = Array.isArray(state && state.scannedLocations) ? state.scannedLocations.length : 0;
     return `
       <div class="flash-countdown-wrap personal-race-countdown-wrap">
@@ -508,7 +509,8 @@ function personalMissionActionHtml(missionId, state) {
         <div class="flash-countdown personal-race-countdown" id="personalMissionCountdown">${formatCountdown(remaining)}</div>
       </div>
       <div class="notice compact mission-objective"><strong>${count}/${required}</strong> QR distinct${required > 1 ? "s" : ""} validé${count > 1 ? "s" : ""}</div>
-      ${scannerButton("SCANNER UN QR DE TERRAIN", missionId)}
+      ${assigned ? SpyCourseDestinations.render(state) : ""}
+      ${!assigned || SpyCourseDestinations.valid(state) ? scannerButton(assigned ? "SCANNER L’UN DE MES DEUX LIEUX" : "SCANNER UN QR DE TERRAIN", missionId) : ""}
       ${abandonButton(missionId)}
     `;
   }
@@ -760,7 +762,7 @@ function personalMissionCard(missionId) {
           <h2>${esc(meta.icon || "◆")} ${esc(meta.name || missionId)}</h2>
           <span class="badge live">EN COURS</span>
         </div>
-        <p class="mission-brief">${esc(meta.instruction || "")}</p>
+        <p class="mission-brief">${esc(missionId === "M13" && (state.destinationMode === "ASSIGNED_PAIR_V1" || currentSession?.courseExpressMode === "ASSIGNED_PAIR_V1") ? SpyCourseDestinations.brief(state, currentSession) : meta.instruction || "")}</p>
         <div class="badges compact-badges">
           <span class="badge">+${Number(meta.points || meta.pointsAgent || 0)} PTS PERSO</span>
           ${Number(meta.pointsAgency || 0) > 0 ? `<span class="badge live">${missionId === "M14" ? `VOL ${Number(meta.pointsAgency || 0)} PTS AGENCE` : `+${Number(meta.pointsAgency || 0)} PTS AGENCE`}</span>` : ""}
