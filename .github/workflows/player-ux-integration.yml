@@ -2,6 +2,8 @@ name: Integrate player UX hotfix (no deployment)
 on:
   push:
     branches: [release/spy-party-v2]
+  pull_request:
+    branches: [feature/course-express-assigned-pair]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +12,9 @@ concurrency:
 jobs:
   integrate:
     if: >-
-      github.event.head_commit.message == 'ci: integrate the reviewed player UX hotfix'
+      github.repository == 'gkerckhofs-a11y/spyparty' &&
+      ((github.event_name == 'push' && github.event.head_commit.message == 'ci: integrate the reviewed player UX hotfix') ||
+      (github.event_name == 'pull_request' && github.head_ref == 'release/spy-party-v2' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -18,15 +22,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '${{ github.sha }}'
+          ref: '${{ github.event.pull_request.head.sha || github.sha }}'
           fetch-depth: 0
           persist-credentials: true
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply only the exact locally reviewed UI sources
+      - name: Apply and save only the exact reviewed UI after regression tests
         run: |
+          if [ ! -f tools/apply-player-ux.py ]; then
+            echo 'This one-time UI integration is already complete.'
+            exit 0
+          fi
           python3 tools/apply-player-ux.py
           test ! -e tests/player-ux.test.mjs
           git mv tools/player-ux.test.mjs tests/player-ux.test.mjs
@@ -34,12 +42,8 @@ jobs:
           node --check public/collected-info.js
           git diff --check
           git diff --exit-code -- functions .github .firebaserc firebase.json firestore.rules firestore.indexes.json data
-      - name: Run all regression tests, including the new player UI checks
-        run: |
           node --test tests/*.test.mjs > /tmp/spy-player-ux.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/spy-player-ux.log; tail -15 /tmp/spy-player-ux.log; exit 1; }
           grep -E '^# Subtest: Player UX|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/spy-player-ux.log
-      - name: Record the tested UI without changing game data or workflows
-        run: |
           python3 - <<'PY'
           from pathlib import Path
           p=Path('docs/AUDIT_2026-10-03.md')
