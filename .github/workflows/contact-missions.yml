@@ -9,7 +9,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/feature/contact-missions-prorata' &&
-      github.event.head_commit.message == 'build: integrate grouped contact missions after regression checks'
+      github.event.head_commit.message == 'build: verify contact block with preserved mission clocks'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -23,10 +23,12 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Apply exact contact integration
+      - name: Apply exact contact integration and availability-only correction
         run: |
           node --check tools/integrate-contact-missions.mjs
           node tools/integrate-contact-missions.mjs
+          node --check tools/preserve-contact-state.mjs
+          node tools/preserve-contact-state.mjs
           node --check functions/index.js
           node --check functions/lib/contact-mission-awards.js
           node --check functions/lib/contact-departures.js
@@ -41,7 +43,7 @@ jobs:
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git rm tools/integrate-contact-missions.mjs
+          git rm tools/integrate-contact-missions.mjs tools/preserve-contact-state.mjs
           git add functions/index.js functions/lib/contact-mission-awards.js functions/lib/contact-departures.js tests/runtime.test.mjs tests/contact-departure-cases.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
           git diff --cached --stat
           git commit -m "feat(contacts): integrate tested reciprocal gains and departure reconciliation"
