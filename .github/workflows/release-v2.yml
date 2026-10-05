@@ -24,19 +24,23 @@ jobs:
       - name: Validate the actual backend and frontend syntax
         run: |
           node --check functions/index.js
+          node --check functions/lib/agency-access.js
           node --check functions/lib/checkmate-letters.js
           node --check functions/lib/collected-info.js
           node --check functions/lib/course-express-destinations.js
           node --check functions/lib/registration.js
           node --check functions/lib/session-creation.js
           node --check public/app.js
+          node --check public/agency-access.js
           node --check public/checkmate-letters.js
           node --check public/collected-info.js
           node --check public/session-creation.js
           test ! -e tools/consolidate-release.py
           test ! -e tools/integrate-checkmate.py
-      - name: Test the unified gameplay with simulated Firestore and DOM
+          test ! -e tools/integrate-safety.py
+          test ! -e .github/workflows/integrate-safety.yml
+      - name: Test every root regression suite with simulated Firestore and DOM
         run: |
-          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/score-audit-ui.test.mjs tests/course-destinations-ui.test.mjs tests/collected-info-ui.test.mjs tests/checkmate-letters-ui.test.mjs > /tmp/release-tests.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/release-tests.log; tail -15 /tmp/release-tests.log; exit 1; }
-          grep -E '^# Subtest: Checkmate letters|^# tests |^# pass |^# fail |^# skipped |^# todo | # TODO' /tmp/release-tests.log
+          node --test tests/*.test.mjs > /tmp/release-tests.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/release-tests.log; tail -15 /tmp/release-tests.log; exit 1; }
+          grep -E '^# Subtest: Collective safety|^# Subtest: Agency access|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/release-tests.log
           echo "CHECKED_COMMIT=$(git rev-parse HEAD)"
