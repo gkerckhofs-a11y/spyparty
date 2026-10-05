@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { registerCollectedInfoCases } from './collected-info-cases.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -108,7 +109,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/contact-mission-awards','./lib/infiltration-award','./lib/course-express-destinations'].includes(name))return requireBackend(name);
+      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/contact-mission-awards','./lib/infiltration-award','./lib/collected-info','./lib/course-express-destinations'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -226,3 +227,5 @@ registerContactMissionAwardCases({ test, assert, load, plain });
 registerInfiltrationAwardCases({ test, assert, load, plain });
 
 registerCourseDestinationCases({ test, assert, load, plain });
+
+registerCollectedInfoCases({ test, assert, load, plain });

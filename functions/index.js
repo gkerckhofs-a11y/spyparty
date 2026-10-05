@@ -9729,3 +9729,12 @@ function infiltrationResponse(result) {
 const courseExpressDestinations = require("./lib/course-express-destinations").createCourseExpressDestinations({
   db, Timestamp, HttpsError, normalizePlayerMissions, getMission: () => MISSION.M13, gameElapsedMs
 });
+
+
+// Requested gameplay phase 1. Configured explicitly before a new test session.
+const collectedInfo = require("./lib/collected-info").createCollectedInfo({
+  db, Timestamp, HttpsError, nowMs: () => Date.now()
+});
+exports.getCollectedInfoConfig = onCall(collectedInfo.getConfig);
+exports.configureCollectedInfo = onCall(collectedInfo.configure);
+exports.submitCollectedInfo = onCall(collectedInfo.submit);

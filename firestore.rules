@@ -39,9 +39,10 @@ service cloud.firestore {
       allow read, write: if organizer();
     }
 
+    // Protocols live in these master documents. Players receive only their
+    // own session snapshot; the client never reads the agencies collection.
     match /agencies/{docId} {
-      allow read: if signedIn();
-      allow write: if organizer();
+      allow read, write: if organizer();
     }
 
     match /locations/{docId} {
