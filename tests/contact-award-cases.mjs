@@ -53,9 +53,9 @@ export function registerContactAwardCases({test,assert,load,plain}) {
   test('Contact awards: cancelled V2 pair can be requested again after reinstatement, never confirmed by an old delayed request',async()=>{
     for(const mid of ['M01','M07']) {
       const h=fixture(),target=mid==='M01'?'b':'c',code=mid==='M01'?'002':'C01';if(mid==='M07'){h.ready('a');h.ready('c');}
-      await (mid==='M01'?h.family('a',code):h.foreign('a',code));h.depart(target);await h.sync();const cid=mid+'__a__'+target;
+      await (mid==='M01'?h.family('a',code):h.foreign('a',code));h.depart('a');await h.sync();const cid=mid+'__a__'+target;
       assert.equal(h.store.get(root+'/contacts/'+cid).status,'CANCELLED');
-      const p=h.store.get(pp(target));p.participation=P.transitionParticipation(p.participation,'REINSTATE',4);p.uid='u-'+target;
+      const p=h.store.get(pp('a'));p.participation=P.transitionParticipation(p.participation,'REINSTATE',4);p.uid='u-a';
       if(mid==='M07')await assert.rejects(h.confirm(target,cid));
       await (mid==='M01'?h.family('a',code):h.foreign('a',code));assert.equal(h.store.get(root+'/contacts/'+cid).status,'PENDING');
       await (mid==='M01'?h.family(target,'001'):h.confirm(target,cid));assert.equal(h.store.get(root+'/contacts/'+cid).status,'CONFIRMED');

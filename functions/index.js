@@ -1115,6 +1115,10 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  if (["M01", "M07"].includes(missionId)) {
+    const existing = await contactAwards.replay({ sessionId, playerId, missionId, actorUid: actor.uid });
+    if (existing.handled) return existing;
+  }
   // Shared M08/M09 validation: no direct payment from caller-supplied progress.
   if (["M08", "M09"].includes(missionId)) {
     const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
@@ -6362,7 +6366,7 @@ exports.submitFamilyContact = onCall(async request => {
     agencyId = source.agencyId;
     const familyContext = await contactDependencies.familyContext(tx, sessionRef, playerId, targetPlayerId, request.auth.uid);
 
-    if (!contactSnap.exists) {
+    if (!contactSnap.exists || (familyContext?.gameplayV2 && contactSnap.data().status === "CANCELLED" && contactSnap.data().cancellationReason === "PARTICIPANT_DEPARTED")) {
       const now = Timestamp.now();
       tx.set(contactRef, {
         sourceMission: "M01",
@@ -6377,8 +6381,9 @@ exports.submitFamilyContact = onCall(async request => {
           [playerId]: source.agentCode,
           [targetPlayerId]: target.agentCode
         },
-        createdAt: now,
-        confirmedAt: null
+        createdAt: contactSnap.exists ? contactSnap.data().createdAt : now,
+        requestGeneration: contactSnap.exists ? Number(contactSnap.data().requestGeneration || 1) + 1 : 1,
+        requestedAt: now, confirmedAt: null
       });
 
       tx.set(targetRef.collection("notifications").doc(contactRef.id), {
@@ -6458,19 +6463,25 @@ exports.submitFamilyContact = onCall(async request => {
     const sourceAward = sourceUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
     const targetAward = targetUpdate.completesNow ? MISSION.M01.pointsAgent : 0;
     const totalAward = sourceAward + targetAward;
+    const planned = familyContext ? await contactAwards.plan(tx, sessionRef, [
+      ...(sourceUpdate.completesNow ? [{ playerId, missionId: "M01", state: sourceUpdate.next.missions.M01 }] : []),
+      ...(targetUpdate.completesNow ? [{ playerId: targetPlayerId, missionId: "M01", state: targetUpdate.next.missions.M01 }] : [])
+    ], contactRef.id) : null;
 
     tx.update(sourceRef, {
-      missions: sourceUpdate.next.missions,
+      missions: contactAwards.preserve(source, sourceUpdate.next, "M01"),
       completedMissionIds: sourceUpdate.next.completedMissionIds,
       activeMissionIds: sourceUpdate.next.activeMissionIds,
-      score: Number(source.score || 0) + sourceAward
+      score: Number(source.score || 0) + sourceAward,
+      ...(planned?.patches.find(p => p.playerId === playerId)?.patch || {})
     });
 
     tx.update(targetRef, {
-      missions: targetUpdate.next.missions,
+      missions: contactAwards.preserve(target, targetUpdate.next, "M01"),
       completedMissionIds: targetUpdate.next.completedMissionIds,
       activeMissionIds: targetUpdate.next.activeMissionIds,
-      score: Number(target.score || 0) + targetAward
+      score: Number(target.score || 0) + targetAward,
+      ...(planned?.patches.find(p => p.playerId === targetPlayerId)?.patch || {})
     });
 
     tx.update(contactRef, {
@@ -6485,7 +6496,8 @@ exports.submitFamilyContact = onCall(async request => {
       confirmedAt: now
     }, { merge: true });
 
-    if (totalAward > 0) {
+    if (planned) planned.commit();
+    if (!planned && totalAward > 0) {
       tx.set(
         scoreRef,
         {
@@ -6502,6 +6514,7 @@ exports.submitFamilyContact = onCall(async request => {
     result = {
       status: "CONFIRMED",
       message: `Contact confirmé avec l'Agent ${target.agentCode}.`,
+      weighted: !!planned,
       sourceCompleted: sourceUpdate.completesNow,
       targetCompleted: targetUpdate.completesNow,
       sourceAgentCode: source.agentCode,
@@ -6518,21 +6531,23 @@ exports.submitFamilyContact = onCall(async request => {
   });
 
   if (result.status === "CONFIRMED") {
-    if (result.sourceCompleted) {
+    if (result.sourceCompleted && !result.weighted) {
       await logEvent(sessionId, {
         type: "MISSION_COMPLETE", missionId: "M01", playerId, agencyId,
         agentCode: result.sourceAgentCode, pointsAgent: Number(MISSION.M01.pointsAgent || 0)
       });
     }
-    if (result.targetCompleted) {
+    if (result.targetCompleted && !result.weighted) {
       await logEvent(sessionId, {
         type: "MISSION_COMPLETE", missionId: "M01", playerId: targetPlayerId, agencyId,
         agentCode: result.targetAgentCode, pointsAgent: Number(MISSION.M01.pointsAgent || 0)
       });
     }
-    await syncFullCellForAgency(sessionId, agencyId);
-    if (result.sourceCompleted) await ensurePersonalTimedMissionStarted(sessionId, playerId);
-    if (result.targetCompleted) await ensurePersonalTimedMissionStarted(sessionId, targetPlayerId);
+    try {
+      await syncFullCellForAgency(sessionId, agencyId);
+      if (result.sourceCompleted) await ensurePersonalTimedMissionStarted(sessionId, playerId);
+      if (result.targetCompleted) await ensurePersonalTimedMissionStarted(sessionId, targetPlayerId);
+    } catch (_) { result.followupPending = true; result.message += " Contact enregistré ; la suite des missions reste à synchroniser."; }
   }
 
   return { ok: true, ...result };
@@ -6549,7 +6564,7 @@ exports.requestForeignContact = onCall(async request => {
     throw new HttpsError("invalid-argument", "Contact incomplet.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: contactSession } = await getActiveSession(sessionId, true);
   await syncContactDepartureDependencies(sessionId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
@@ -6579,6 +6594,7 @@ exports.requestForeignContact = onCall(async request => {
       throw new HttpsError("not-found", "Agent introuvable.");
     }
 
+    if (contactSession.participationMode === "EXPLICIT_V1") await contactAwards.plan(tx, sessionRef, [], contactRef.id);
     const source = sourceSnap.data();
     departureSupport.assertActiveIfInitialized(source, HttpsError);
     const target = targetSnap.data();
@@ -6588,7 +6604,7 @@ exports.requestForeignContact = onCall(async request => {
     }
 
     const sourceState = normalizePlayerMissions(source).missions.M07;
-    if (!sourceState || sourceState.status !== "ACTIVE") {
+    if (!sourceState || (sourceState.status !== "ACTIVE" && !(sourceState.status === "COMPLETE" && contactSnap.exists && contactSnap.data().status === "CONFIRMED"))) {
       throw new HttpsError("failed-precondition", "Foreign Contact n'est pas votre mission personnelle en cours.");
     }
 
@@ -6615,11 +6631,15 @@ exports.requestForeignContact = onCall(async request => {
       );
     }
 
-    if (contactSnap.exists) {
+    if (contactSnap.exists && !(contactSession.gameplayRules?.version === 2 && contactSnap.data().status === "CANCELLED" && contactSnap.data().cancellationReason === "PARTICIPANT_DEPARTED")) {
       const contact = contactSnap.data();
       contactDependencies.assertPendingOrConfirmed(contact);
       if (contact.status === "CONFIRMED") {
-        result = { status: "CONFIRMED", otherCode: target.agentCode, message: "Ce contact étranger est déjà authentifié." };
+        const planned = contactSession.participationMode === "EXPLICIT_V1"
+          ? await contactAwards.plan(tx, sessionRef, sourceState.status === "ACTIVE"
+            ? [{ playerId, missionId: "M07", state: { ...sourceState, progressValue: "1/1", lastInput: target.agentCode } }] : [], contactRef.id) : null;
+        if (planned) { for (const p of planned.patches) tx.update(sessionRef.collection("players").doc(p.playerId), p.patch); planned.commit(); }
+        result = { status: "CONFIRMED", otherCode: target.agentCode, weighted: !!planned, message: "Ce contact étranger est déjà authentifié." };
         return;
       }
       result = {
@@ -6645,8 +6665,9 @@ exports.requestForeignContact = onCall(async request => {
         [playerId]: source.agentCode,
         [targetPlayerId]: target.agentCode
       },
-      createdAt: now,
-      confirmedAt: null
+      createdAt: contactSnap.exists ? contactSnap.data().createdAt : now,
+      requestGeneration: contactSnap.exists ? Number(contactSnap.data().requestGeneration || 1) + 1 : 1,
+      requestedAt: now, confirmedAt: null
     });
 
     tx.set(targetRef.collection("notifications").doc(contactRef.id), {
@@ -6666,7 +6687,7 @@ exports.requestForeignContact = onCall(async request => {
     };
   });
 
-  if (result.status === "CONFIRMED") {
+  if (result.status === "CONFIRMED" && !result.weighted) {
     await completePersonalMission(sessionId, playerId, "M07", {
       progressValue: "1/1",
       lastInput: result.otherCode
@@ -6699,6 +6720,7 @@ exports.confirmForeignContact = onCall(async request => {
   const contactRef = sessionRef.collection("contacts").doc(contactId);
   let contactData = null;
   let eligiblePlayerIds = null;
+  let recordedAwards = [];
 
   await db.runTransaction(async tx => {
     const contactSnap = await tx.get(contactRef);
@@ -6723,6 +6745,15 @@ exports.confirmForeignContact = onCall(async request => {
       throw new HttpsError("permission-denied", "Ce terminal ne correspond pas à cet agent.");
     }
 
+    const candidates = [];
+    for (const id of (eligiblePlayerIds || [])) {
+      const snap = await tx.get(sessionRef.collection("players").doc(id));
+      candidates.push({ playerId: id, missionId: "M07", state: { ...normalizePlayerMissions(snap.data()).missions.M07,
+        progressValue: "1/1", lastInput: contact.playerCodes?.[(contact.participantIds || []).find(other => other !== id)] || "" } });
+    }
+    const planned = eligiblePlayerIds !== null ? await contactAwards.plan(tx, sessionRef, candidates, contactRef.id) : null;
+    recordedAwards = planned?.awarded || [];
+    if (planned) { for (const p of planned.patches) tx.update(sessionRef.collection("players").doc(p.playerId), p.patch); planned.commit(); }
     if (contact.status !== "CONFIRMED") {
       const now = Timestamp.now();
       tx.update(contactRef, {
@@ -6740,7 +6771,7 @@ exports.confirmForeignContact = onCall(async request => {
   });
 
   const participantIds = contactData.participantIds || [];
-  for (const id of (eligiblePlayerIds ?? participantIds)) {
+  for (const id of (eligiblePlayerIds === null ? participantIds : [])) {
     const otherId = participantIds.find(x => x !== id);
     const otherCode = contactData.playerCodes && otherId ? contactData.playerCodes[otherId] : "";
     try {
@@ -6762,7 +6793,10 @@ exports.confirmForeignContact = onCall(async request => {
     contactId
   });
 
-  return { ok: true, status: "CONFIRMED", message: "Contact étranger authentifié." };
+  let followupPending = false;
+  for (const award of recordedAwards) { try { await ensurePersonalTimedMissionStarted(sessionId, award.playerId); } catch (_) { followupPending = true; } }
+  return { ok: true, status: "CONFIRMED", followupPending,
+    message: "Contact étranger authentifié." + (followupPending ? " Gain enregistré ; la suite des missions reste à synchroniser." : "") };
 });
 
 async function stageVisitAnswer(sessionId, playerId, missionId, locationId) {
@@ -9424,6 +9458,7 @@ exports.syncFlashDeparturesOnPlayer = onDocumentWritten({
 // Lot 06b1: only contact availability and pending requests, not the intel network.
 const contactDependencies = contactSupport.createContactSupport({
   db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, withMissionCompletion,
+  planAward: (...args) => contactAwards.plan(...args),
   afterCompletion: async (sessionId, playerId, agencyId) => {
     await syncFullCellForAgency(sessionId, agencyId);
     await ensurePersonalTimedMissionStarted(sessionId, playerId);
@@ -9655,4 +9690,10 @@ exports.syncGameplayV2OnSession = onDocumentWritten({
   if (after?.gameplayRules?.version !== 2 || after.status !== "RUNNING" ||
       (before?.status === after.status && before?.registrationRevision === after.registrationRevision)) return;
   await Promise.all(AGENCY_ORDER.map(agencyId => gameplayV2.syncLetters(event.params.sessionId, agencyId)));
+});
+
+
+// Shared receipts for reciprocal M01/M07 gains; M04 remains unweighted.
+const contactAwards = require("./lib/contact-awards").createContactAwards({
+  db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, withMissionCompletion
 });

@@ -31,7 +31,7 @@ function shouldSync(before, after) {
 }
 
 function createContactSupport({ db, Timestamp, HttpsError, getMissions, normalizePlayerMissions,
-  withMissionCompletion, afterCompletion = async () => {} }) {
+  withMissionCompletion, planAward = null, afterCompletion = async () => {} }) {
   const fail = message => { throw new HttpsError("failed-precondition", message); };
   const sessionRefFor = sid => db.collection("sessions").doc(sid);
   async function readSession(tx, sessionRef, requireRunning = false) {
@@ -58,7 +58,7 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
     const source = rows.find(p => p.id === sourceId), target = rows.find(p => p.id === targetId);
     if (!source || !target || !active(source) || !active(target) || source.uid !== uid) fail("Un des participants n'est plus disponible pour ce contact.");
     const configured = getMissions().M01.requiredContacts;
-    return { source: familyGoal(source, rows, configured), target: familyGoal(target, rows, configured) };
+    return { source: familyGoal(source, rows, configured), target: familyGoal(target, rows, configured), gameplayV2: context.session.gameplayRules?.version === 2 };
   }
   async function foreignConfirmation(tx, sessionRef, contact, playerId, uid) {
     if (!await readSession(tx, sessionRef, true)) return null;
@@ -129,24 +129,12 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
         const state = { ...m01, effectiveRequiredContacts: goal.required, requiredContacts: goal.required,
           progressValue: `${Math.min(goal.confirmed, goal.required)}/${goal.required}`, contactAvailability: goal.availability };
         if (goal.confirmed >= goal.required) {
-          const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
-          const receiptRef = sessionRef.collection("personalAwards").doc(`M01-${playerId}`);
-          const [scoreSnap, receipt] = await Promise.all([tx.get(scoreRef), tx.get(receiptRef)]);
-          if (receipt.exists || !scoreSnap.exists) fail("Historique de récompense Family Reunion incohérent.");
-          const points = missions.M01.pointsAgent;
-          const score = scoreSnap.data();
-          const total = (score.score ?? 0) + points, personal = (score.personalPoints ?? 0) + points, own = (player.score ?? 0) + points;
-          if (!Number.isFinite(points) || points < 0 || ![total, personal, own].every(Number.isFinite)) fail("Score de contact invalide.");
-          const next = withMissionCompletion({ ...player, missions: { ...normalized.missions, M01: state } }, "M01", {
-            ...state, completedAt: now, pointsAwarded: points, completionReason: "AVAILABLE_CONTACTS_RECONCILED"
-          });
-          Object.assign(patch, next, { score: own }); completed = true;
-          writes.push(["update", scoreRef, { score: total, personalPoints: personal, updatedAt: now }]);
-          writes.push(["set", receiptRef, { missionId: "M01", playerId, points, completedAt: now }]);
-          writes.push(["set", sessionRef.collection("events").doc(`CONTACT_M01_COMPLETE__${playerId}`), {
-            type: "MISSION_COMPLETE", missionId: "M01", playerId, agencyId: player.agencyId,
-            agentCode: player.agentCode, pointsAgent: points, createdAt: now
-          }]);
+          if (!planAward) fail("Le traitement de gain Family Reunion n'est pas raccordé.");
+          const planned = await planAward(tx, sessionRef, [{ playerId, missionId: "M01", state,
+            reason: "AVAILABLE_CONTACTS_RECONCILED" }], null);
+          Object.assign(patch, planned.patches[0].patch); completed = true;
+          // Save only after all reads in this reconciliation have finished.
+          writes.push(["commitAward", planned]);
         } else if (!same(state, player.missions?.M01)) patch.missions = { ...normalized.missions, M01: state };
       }
       if (missions.M07.enabled !== false && !terminal(m07.status) && AGENCIES.includes(key(player.foreignContactTargetAgencyId))) {
@@ -171,7 +159,10 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
         }
       }
       if (!Object.keys(patch).length) return null;
-      for (const [method, dest, data] of writes) tx[method](dest, data);
+      if (patch.missions) for (const [mid, old] of Object.entries(player.missions || {})) {
+        if (mid !== "M01" && patch.missions[mid]) patch.missions[mid] = { ...patch.missions[mid], ...old, status: patch.missions[mid].status };
+      }
+      for (const [method, dest, data] of writes) { if (method === "commitAward") dest.commit(); else tx[method](dest, data); }
       tx.update(ref, patch);
       return { playerId, agencyId: player.agencyId, completed };
     });

@@ -82,7 +82,8 @@ function createContactAwards({ db, Timestamp, HttpsError, getMissions, normalize
       const [runtime, ps, rs] = await Promise.all([tx.get(db.collection("runtime").doc("active")), tx.get(sessionRef.collection("players").doc(playerId)),
         tx.get(sessionRef.collection("personalAwards").doc(`${missionId}-${playerId}`))]);
       if (!runtime.exists || runtime.data().sessionId !== sessionId || ss.data().status !== "RUNNING") fail("Cette partie n'est plus en cours.");
-      if (!ps.exists || !actorUid || ps.data().uid !== actorUid) throw new HttpsError("permission-denied", "Ce terminal ne possède plus cette carte.");
+      if (!actorUid) fail("Le helper exige le contexte du propriétaire et une rencontre déjà validée.");
+      if (!ps.exists || ps.data().uid !== actorUid) throw new HttpsError("permission-denied", "Ce terminal ne possède plus cette carte.");
       if (P.participationStatus(ps.data()) !== "ACTIVE") fail("Ce personnage n'est plus actif.");
       if (ps.data().missions?.[missionId]?.status !== "COMPLETE") fail("Le gain de contact exige une authentification réciproque. Le helper n'invente pas une rencontre.");
       if (!rs.exists || rs.data().schemaVersion !== 1) return { handled: true, completed: false, alreadyComplete: true, historicalCompletion: true, points: 0 };
@@ -92,6 +93,6 @@ function createContactAwards({ db, Timestamp, HttpsError, getMissions, normalize
       return { handled: true, completed: false, alreadyComplete: true, points: r.personalPoints, agencyPoints: r.agencyPoints };
     });
   }
-  return Object.freeze({ plan, replay });
+  return Object.freeze({ plan, replay, preserve });
 }
 module.exports = Object.freeze({ createContactAwards });
