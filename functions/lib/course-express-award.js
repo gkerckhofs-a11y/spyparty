@@ -1,6 +1,7 @@
 "use strict";
 const P = require("./participation");
 const Scoring = require("./scoring");
+const { validAssignment } = require("./gameplay-v2");
 const ID = "M13";
 
 /** Only EXPLICIT_V1 Course Express. The scan router verifies the QR upstream.
@@ -90,7 +91,11 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       if (replayOnly) fail("Course Express doit être terminée par ses QR avant la fin du chrono. Le helper ne crée pas de scans.");
       if (mission.enabled === false || mission.type !== "QR_RACE" || mission.scope !== "PERSONAL" || state.status !== "ACTIVE" || normalized.activeMissionIds[0] !== ID) fail("Course Express n'est plus la mission personnelle active.");
       if (typeof locationId !== "string" || !/^D\d{2}$/.test(locationId)) throw new HttpsError("invalid-argument", "Lieu de course invalide.");
-      const required = mission.requiredScans ?? 2, allowed = mission.allowedLocations ?? [];
+      const assigned = session.gameplayRules?.version === 2;
+      if (assigned && !validAssignment(player.courseAssignment, playerId)) fail("Vos deux points assignés sont absents ou incohérents. Contactez l’organisateur.");
+      const required = assigned ? 2 : (mission.requiredScans ?? 2);
+      const allowed = assigned ? player.courseAssignment.targets.map(p => p.id) : (mission.allowedLocations ?? []);
+      const ordered = assigned ? false : mission.ordered === true;
       if (!Number.isSafeInteger(required) || required < 1 || required > 100 || !locations(allowed) ||
           (allowed.length && required > allowed.length) || scans.length >= required) fail("Paramètres ou progression Course Express incohérents.");
       const currentTime = number(nowMs()), gameStart = timestampMs(session.startedAt);
@@ -126,7 +131,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       let refusal = null;
       if (allowed.length && !allowed.includes(locationId)) refusal = { ...result, rejected: true, reason: "NOT_ALLOWED" };
       else if (scans.includes(locationId)) refusal = { ...result, duplicate: true };
-      else if (mission.ordered === true && allowed.length && allowed[scans.length] !== locationId) refusal = { ...result, wrongOrder: true, expected: allowed[scans.length] };
+      else if (ordered && allowed.length && allowed[scans.length] !== locationId) refusal = { ...result, wrongOrder: true, expected: allowed[scans.length] };
       if (refusal) {
         // Preserve the existing start-on-entry fallback even for a wrong first
         // point; an already running clock and visits are never rewritten here.
@@ -159,7 +164,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
         pointsAwarded: award.personalPoints, agencyPointsAwarded: award.agencyPoints, scorePolicyVersion: award.policyVersion, awardReceiptId: receiptRef.id
       });
       const receipt = { schemaVersion: 1, sessionId, playerId, agencyId: player.agencyId, missionId: ID, ...award,
-        locationId, scannedLocations: updatedScans, requiredScans: required, allowedLocations: allowed, ordered: mission.ordered === true,
+        locationId, scannedLocations: updatedScans, requiredScans: required, allowedLocations: allowed, ordered,
         startedAt: clockState.startedAt || null, startedGameElapsedMs: started, durationMinutes, remainingMsAtAward: remainingMs,
         createdAt: now, participationRevision: player.participation.revision,
         registrationRevision: Number.isSafeInteger(session.registrationRevision) ? session.registrationRevision : null,

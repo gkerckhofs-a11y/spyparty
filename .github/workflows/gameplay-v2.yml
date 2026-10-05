@@ -1,0 +1,61 @@
+name: Gameplay V2 contact package (no deployment)
+on:
+  push:
+    branches: [feature/gameplay-v2-release]
+permissions:
+  contents: read
+jobs:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'build: integrate contact rewards and recovery into the Gameplay V2 candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: '${{ github.sha }}', persist-credentials: true}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with: {node-version: '22', package-manager-cache: false}
+      - name: Integrate bounded contact and recovery changes
+        run: |
+          node tools/integrate-contact-awards.mjs
+          node tools/finalize-contact-awards.mjs
+          node --check functions/index.js
+          node --check functions/lib/contact-awards.js
+          node --check functions/lib/contact-departures.js
+          git diff --check
+          git diff --exit-code -- firebase.json .firebaserc data public
+      - name: Run all existing and grouped contact checks
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/gameplay-v2-ui.test.mjs > /tmp/gameplay-v2-tests.log 2>&1 || { grep -A35 -B2 'not ok' /tmp/gameplay-v2-tests.log; tail -12 /tmp/gameplay-v2-tests.log; exit 1; }
+          grep -E '^# Subtest: Contact awards|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/gameplay-v2-tests.log
+      - name: Save only tested changes on the candidate branch
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git rm tools/integrate-contact-awards.mjs tools/finalize-contact-awards.mjs
+          git add functions/index.js functions/lib/contact-awards.js functions/lib/contact-departures.js tests/runtime.test.mjs tests/contact-departure-cases.mjs tests/contact-award-cases.mjs
+          git commit -m "feat(contacts): integrate weighted reciprocal rewards and resumed V2 requests"
+          git push origin HEAD:refs/heads/feature/gameplay-v2-release
+          echo "TESTED_CONTACT_COMMIT=$(git rev-parse HEAD)"
+      - name: Assemble private source-only review snapshot
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,zipfile
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          paths=subprocess.check_output(['git','ls-files'],text=True).splitlines()
+          files=[p for p in paths if p in ['AGENTS.md','firebase.json','firestore.rules','firestore.indexes.json','package.json','package-lock.json','functions/package.json','functions/package-lock.json'] or (p.startswith(('functions/','tests/','docs/','public/')) and pathlib.Path(p).suffix in ['.js','.mjs','.cjs','.css','.html','.md'] and '/node_modules/' not in p)]
+          manifest={'commit':sha,'source_only':True,'firebase_access':False,'files':{p:hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest() for p in files}}
+          with zipfile.ZipFile('/tmp/spy-source-review.zip','w',zipfile.ZIP_DEFLATED) as z:
+            for p in files:z.write(p,p)
+            z.writestr('SOURCE_MANIFEST.json',json.dumps(manifest,indent=2))
+          print('SOURCE_ONLY_REVIEW',sha,'FILES',len(files))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: spy-source-review
+          path: /tmp/spy-source-review.zip
+          retention-days: 1
+          if-no-files-found: error
