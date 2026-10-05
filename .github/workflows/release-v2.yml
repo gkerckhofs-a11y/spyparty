@@ -1,0 +1,48 @@
+name: Spy Party unified candidate (no deployment)
+on:
+  push:
+    branches: [release/spy-party-v2]
+permissions:
+  contents: read
+concurrency:
+  group: spy-release-v2
+  cancel-in-progress: false
+jobs:
+  integrate-once:
+    if: github.event.head_commit.message == 'build: consolidate Course Express and collected information'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Integrate immutable source changes
+        run: |
+          python3 tools/consolidate-release.py
+          node --check functions/index.js
+          node --check functions/lib/collected-info.js
+          node --check public/app.js
+          node --check public/collected-info.js
+          git diff --check
+          git diff --exit-code -- .firebaserc firebase.json firestore.indexes.json data
+      - name: Test both features and all previous regressions together
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/score-audit-ui.test.mjs tests/course-destinations-ui.test.mjs tests/collected-info-ui.test.mjs > /tmp/release-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/release-tests.log; tail -15 /tmp/release-tests.log; exit 1; }
+          grep -E '^# Subtest: Assigned Course|^# Subtest: Collected info|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/release-tests.log
+      - name: Save tested source only to the dedicated release branch
+        run: |
+          git config user.name 'Spy Party integration'
+          git config user.email 'integration@example.invalid'
+          git rm tools/consolidate-release.py
+          git add functions/index.js functions/lib/collected-info.js public/app.js public/collected-info.js public/index.html public/score-audit.js firestore.rules tests/runtime.test.mjs tests/collected-info-cases.mjs tests/collected-info-ui.test.mjs docs/RELEASE_V2.md
+          git commit -m 'feat: consolidate Course Express and collected information with current scoring'
+          git push origin HEAD:refs/heads/release/spy-party-v2
+          echo "TESTED_RELEASE_COMMIT=$(git rev-parse HEAD)"
