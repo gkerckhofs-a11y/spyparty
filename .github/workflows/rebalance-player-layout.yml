@@ -1,0 +1,62 @@
+name: Apply player layout adjustment (no Firebase deployment)
+on:
+  push:
+    branches: [release/spy-party-v2]
+permissions:
+  contents: read
+concurrency:
+  group: spy-player-layout-once
+  cancel-in-progress: false
+jobs:
+  integrate:
+    if: >-
+      github.event.head_commit.message == 'ci: apply the requested balanced player layout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '${{ github.sha }}'
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Apply the bounded UI changes and test the actual result
+        run: |
+          python3 tools/rebalance-player-layout.py
+          test ! -e tests/player-layout.test.mjs
+          git mv tools/player-layout.test.mjs tests/player-layout.test.mjs
+          node --check public/app.js
+          node --check public/collected-info.js
+          git diff --check
+          git diff --exit-code -- functions .firebaserc firebase.json firestore.rules firestore.indexes.json data public/collected-info.js
+          node --test tests/*.test.mjs > /tmp/player-layout-tests.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/player-layout-tests.log; tail -15 /tmp/player-layout-tests.log; exit 1; }
+          grep -E '^# Subtest: Player layout|^# Subtest: Player UX|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/player-layout-tests.log
+      - name: Commit the tested UI to the existing release branch only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('docs/AUDIT_2026-10-03.md')
+          p.write_text(p.read_text()+'''\n\n## 5 octobre 2026 — ajustement demandé du terminal joueur\n\nÀ la demande de Guilz : les quatre boutons du bas ont la même largeur, une hauteur minimale commune de 64 px et le même traitement visuel. Le libellé Notifications et son compteur sont conservés ; le compteur compact ne modifie pas la taille du bouton. Informations collectées est déplacé uniquement dans Missions, après la carte de mission, hors du conteneur réécrit lors des actualisations. Le raccourci de Missions ouvre ce même formulaire sans revenir à Terminal. La logique de saisie, les réglages avant départ, les pénalités, les notifications et les protections serveur sont inchangés.\n\nLes tests Node racine ont réussi avant cet enregistrement, avec DOM/Firebase simulés. Cinq assertions de disposition s'ajoutent et les attentes de placement précédentes sont actualisées. Lire le journal et le commit précis dans la PR31 ; aucune recette sur la partie réelle n'est déduite de ces simulations. Aucun déploiement, reset Firebase ou fusion dans main. Les réserves précédentes sur les dépendances restent inchangées. Publication Hosting seulement pour installer cet ajustement.\n''')
+          PY
+          git config user.name 'Spy Party integration'
+          git config user.email 'integration@example.invalid'
+          git rm tools/rebalance-player-layout.py
+          git add public/app.js public/styles.css tests/player-ux.test.mjs tests/player-layout.test.mjs docs/AUDIT_2026-10-03.md
+          git diff --cached --check
+          git commit -m 'fix(player): balance bottom buttons and keep collected info only in Missions'
+          git push origin HEAD:refs/heads/release/spy-party-v2
+          git rev-parse HEAD | tee /tmp/PLAYER_LAYOUT_COMMIT.txt
+          tar -czf /tmp/spy-player-layout-source.tar.gz public/app.js public/styles.css public/collected-info.js tests/player-ux.test.mjs tests/player-layout.test.mjs
+      - name: Preserve the exact changed UI for an isolated browser check
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: spy-player-layout-source
+          path: |
+            /tmp/spy-player-layout-source.tar.gz
+            /tmp/PLAYER_LAYOUT_COMMIT.txt
+            /tmp/player-layout-tests.log
+          retention-days: 3
