@@ -1115,6 +1115,12 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  if (["M01", "M07"].includes(missionId)) {
+    const s = await db.collection("sessions").doc(sessionId).get();
+    if (s.exists && Object.hasOwn(s.data(), "participationMode")) {
+      return contactMissionAwards.replay({ sessionId, playerId, missionId, actorUid: actor.uid });
+    }
+  }
   // Shared M08/M09 validation: no direct payment from caller-supplied progress.
   if (["M08", "M09"].includes(missionId)) {
     const resolved = await submitIntelMissionAward({ sessionId, playerId, missionId,
@@ -6306,7 +6312,17 @@ exports.submitFamilyContact = onCall(async request => {
     throw new HttpsError("invalid-argument", "Contact incomplet.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: contactSession } = await getActiveSession(sessionId, true);
+  if (Object.hasOwn(contactSession, "participationMode")) {
+    await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+    let reconciliationPending = false;
+    try { await syncContactDepartureDependencies(sessionId); }
+    catch (_) { reconciliationPending = true; }
+    const target = await findSessionPlayerByCode(db.collection("sessions").doc(sessionId), targetCode);
+    if (!target) throw new HttpsError("not-found", "Ce matricule n'existe pas dans cette partie.");
+    const result = await contactMissionAwards.family({ sessionId, playerId, actorUid: request.auth.uid, targetPlayerId: target.id });
+    return finishContactResult(result, sessionId, "M01", playerId, reconciliationPending);
+  }
   await syncContactDepartureDependencies(sessionId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
@@ -6541,7 +6557,17 @@ exports.requestForeignContact = onCall(async request => {
     throw new HttpsError("invalid-argument", "Contact incomplet.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: contactSession } = await getActiveSession(sessionId, true);
+  if (Object.hasOwn(contactSession, "participationMode")) {
+    await getOwnedPlayer(sessionId, playerId, request.auth.uid);
+    let reconciliationPending = false;
+    try { await syncContactDepartureDependencies(sessionId); }
+    catch (_) { reconciliationPending = true; }
+    const target = await findSessionPlayerByCode(db.collection("sessions").doc(sessionId), targetCode);
+    if (!target) throw new HttpsError("not-found", "Ce matricule n'existe pas dans cette partie.");
+    const result = await contactMissionAwards.requestForeign({ sessionId, playerId, actorUid: request.auth.uid, targetPlayerId: target.id });
+    return finishContactResult(result, sessionId, "M07", playerId, reconciliationPending);
+  }
   await syncContactDepartureDependencies(sessionId);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const targetDoc = await findSessionPlayerByCode(sessionRef, targetCode);
@@ -6686,7 +6712,11 @@ exports.confirmForeignContact = onCall(async request => {
     throw new HttpsError("invalid-argument", "Confirmation incomplète.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: contactSession } = await getActiveSession(sessionId, true);
+  if (Object.hasOwn(contactSession, "participationMode")) {
+    const result = await contactMissionAwards.confirmForeign({ sessionId, playerId, actorUid: request.auth.uid, contactId });
+    return finishContactResult(result, sessionId, "M07", playerId);
+  }
   const sessionRef = db.collection("sessions").doc(sessionId);
   const contactRef = sessionRef.collection("contacts").doc(contactId);
   let contactData = null;
@@ -9415,6 +9445,7 @@ exports.syncFlashDeparturesOnPlayer = onDocumentWritten({
 // Lot 06b1: only contact availability and pending requests, not the intel network.
 const contactDependencies = contactSupport.createContactSupport({
   db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, withMissionCompletion,
+  planFamilyCompletion: input => contactMissionAwards.plan(input),
   afterCompletion: async (sessionId, playerId, agencyId) => {
     await syncFullCellForAgency(sessionId, agencyId);
     await ensurePersonalTimedMissionStarted(sessionId, playerId);
@@ -9615,4 +9646,30 @@ function intelMissionAwardResponse(result, intelAvailabilityPending = false) {
   return { ok: true, status: result.status, message, alreadyComplete: !!result.alreadyComplete,
     nextMissionPending: !!result.nextMissionPending, intelAvailabilityPending,
     ...(result.award ? { points: result.points, agencyPoints: result.agencyPoints } : {}) };
+}
+
+
+// Shared contact block, including M01 completions after a participant departure.
+const contactMissionAwards = require("./lib/contact-mission-awards").createContactMissionAwards({
+  db, Timestamp, HttpsError, getMissions: () => MISSION, normalizePlayerMissions, withMissionCompletion, canonicalAgentCode
+});
+async function finishContactResult(result, sessionId, missionId, viewerId, reconciliationPending = false) {
+  let fullCellPending = false, nextMissionPending = false;
+  if (result.status === "CONFIRMED") {
+    if (missionId === "M01") {
+      try { await syncFullCellForAgency(sessionId, result.agencyId); }
+      catch (_) { fullCellPending = true; }
+    }
+    const followUps = new Set([...(result.completedPlayerIds || []), ...(result.awards || []).map(a => a.playerId)]);
+    for (const id of followUps) {
+      try { await ensurePersonalTimedMissionStarted(sessionId, id); }
+      catch (_) { nextMissionPending = true; }
+    }
+  }
+  const own = (result.awards || []).find(a => a.playerId === viewerId);
+  let message = result.message;
+  if (own) message += ` +${own.points} points personnels et +${Number(own.agencyPoints.toFixed(2))} points agence.`;
+  if (fullCellPending || nextMissionPending) message += " Rencontre enregistrée ; le suivi de mission reste à vérifier par l'organisateur.";
+  if (reconciliationPending) message += " La mise à jour des disponibilités reste à vérifier.";
+  return { ...result, message, fullCellPending, nextMissionPending, reconciliationPending };
 }
