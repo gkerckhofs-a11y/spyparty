@@ -2,58 +2,41 @@ name: Spy Party unified candidate (no deployment)
 on:
   push:
     branches: [release/spy-party-v2]
+  pull_request:
+    branches: [feature/course-express-assigned-pair, main]
 permissions:
   contents: read
 concurrency:
-  group: spy-release-v2
-  cancel-in-progress: false
+  group: spy-release-v2-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.event.head_commit.message == 'build: integrate Checkmate letters into the unified candidate'
+  regression:
     runs-on: ubuntu-latest
     timeout-minutes: 6
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '${{ github.sha }}'
-          fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Wire the isolated final without importing old scoring
+      - name: Validate the actual backend and frontend syntax
         run: |
-          python3 tools/integrate-checkmate.py
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('public/app.js');s=p.read_text()
-          old='  checkmateControls = SpyCheckmateLetters.mount({'
-          assert s.count(old)==1
-          p.write_text(s.replace(old,'  if (typeof SpyCheckmateLetters !== "undefined") checkmateControls = SpyCheckmateLetters.mount({',1))
-          PY
           node --check functions/index.js
           node --check functions/lib/checkmate-letters.js
+          node --check functions/lib/collected-info.js
+          node --check functions/lib/course-express-destinations.js
           node --check functions/lib/registration.js
           node --check functions/lib/session-creation.js
           node --check public/app.js
           node --check public/checkmate-letters.js
+          node --check public/collected-info.js
           node --check public/session-creation.js
-          git diff --check
-          git diff --exit-code -- .firebaserc firebase.json firestore.rules firestore.indexes.json data functions/lib/collected-info.js functions/lib/infiltration-award.js functions/lib/contact-awards.js functions/lib/course-express-award.js functions/lib/course-express-destinations.js public/collected-info.js
-      - name: Run the actual three features and previous regressions together
+          test ! -e tools/consolidate-release.py
+          test ! -e tools/integrate-checkmate.py
+      - name: Test the unified gameplay with simulated Firestore and DOM
         run: |
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/score-audit-ui.test.mjs tests/course-destinations-ui.test.mjs tests/collected-info-ui.test.mjs tests/checkmate-letters-ui.test.mjs > /tmp/release-tests.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/release-tests.log; tail -15 /tmp/release-tests.log; exit 1; }
           grep -E '^# Subtest: Checkmate letters|^# tests |^# pass |^# fail |^# skipped |^# todo | # TODO' /tmp/release-tests.log
-      - name: Save tested wiring only to the dedicated release branch
-        run: |
-          git config user.name 'Spy Party integration'
-          git config user.email 'integration@example.invalid'
-          git rm tools/integrate-checkmate.py
-          git add functions/index.js functions/lib/registration.js functions/lib/session-creation.js public/app.js public/session-creation.js public/index.html tests/runtime.test.mjs
-          git commit -m 'feat(checkmate): integrate private final letters with the unified gameplay candidate'
-          git push origin HEAD:refs/heads/release/spy-party-v2
-          echo "TESTED_RELEASE_COMMIT=$(git rev-parse HEAD)"
+          echo "CHECKED_COMMIT=$(git rev-parse HEAD)"
