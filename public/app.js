@@ -1297,6 +1297,7 @@ function agencyOperationHtml() {
       }
     `;
   } else if (missionId === "M12") {
+    if (currentSession?.checkmateLetters?.version === 1) return "";
     action = `
       <div class="checkmate-grid">
         <input class="input compact-input" id="check-target" placeholder="IDENTITÉ DE LA CIBLE">
@@ -3804,11 +3805,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   if (typeof locationRenderGeneration !== "undefined") locationRenderGeneration++;
   if (disposeDepartureTerminal) disposeDepartureTerminal();
   stopPlayerListeners();
-  let terminalClosed = false, superseded = false, departureControls = null;
-  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); };
+  let terminalClosed = false, superseded = false, departureControls = null, checkmateControls = null;
+  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); checkmateControls?.dispose(); };
   const closeTerminal = (message, status = "ACCESS_LOST") => {
     if (superseded) return;
     terminalClosed = true;
+    checkmateControls?.dispose();
     stopPlayerListeners();
     try { closeQrScanner(); } catch (_) {}
     currentPlayer = null;
@@ -3824,7 +3826,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   };
   // Gate queued callbacks so a stale snapshot cannot rebuild a closed terminal.
   const watch = (ref, next) => ref.onSnapshot(snap => {
-    if (!terminalClosed && !superseded) next(snap);
+    if (!terminalClosed && !superseded) { next(snap); checkmateControls?.update(); }
   }, error => {
     if (terminalClosed || superseded) return;
     if (ref === playerRef && initialPlayer.participation && SpyDepartures.isPermissionDenied(error)) {
@@ -4172,6 +4174,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     notificationSnapshotInitialized = true;
   }));
 
+  if (typeof SpyCheckmateLetters !== "undefined") checkmateControls = SpyCheckmateLetters.mount({
+    missionHost: document.getElementById("missionBoard")?.parentElement, call,
+    getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentPlayerSessionId,
+      playerId: currentPlayerId, player: currentPlayer, session: currentSession })
+  });
+  checkmateControls?.update(true);
   playerTimer = setInterval(() => {
     if (terminalClosed || superseded) return;
     updatePlayerHeader();

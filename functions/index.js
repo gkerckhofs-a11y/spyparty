@@ -5204,6 +5204,7 @@ exports.createSession = onCall(async request => {
     adaptiveNetworks.M09 = buildAdaptiveIntelNetwork(selected, "M09", MISSION.M09, 2);
   }
 
+  const checkmateSetup = checkmateLetters.prepareCreation(request.data || {}, selected);
   const sessionId = sessionIdNow();
   const sessionRef = db.collection("sessions").doc(sessionId);
   const batch = sessionCreation.draft(creationContext, sessionRef, request);
@@ -5248,6 +5249,7 @@ exports.createSession = onCall(async request => {
   batch.set(sessionRef, {
     sessionId,
     ...registrationFields.session,
+    ...(checkmateSetup ? { checkmateLetters: checkmateSetup.rule } : {}),
     status: "READY",
     playerCount,
     distribution,
@@ -5498,6 +5500,10 @@ exports.createSession = onCall(async request => {
     });
   }
 
+  if (checkmateSetup) {
+    batch.set(sessionRef.collection("admin").doc("checkmateConfig"), checkmateSetup.config);
+    batch.set(sessionRef.collection("admin").doc("checkmateLetters"), checkmateSetup.registry);
+  }
   batch.set(sessionRef.collection("public").doc("appConfig"), {
     ...publicAppConfig(appConfig),
     updatedAt: now
@@ -5814,7 +5820,7 @@ exports.claimAgent = onCall(async request => {
   if (registration.hasExplicitMode(session)) {
     player = await registration.claimPreparedParticipant({
       db, sessionId, playerId, uid: request.auth.uid, token, Timestamp, HttpsError,
-      normalizePlayerMissions, canonicalAgentCode
+      normalizePlayerMissions, canonicalAgentCode, prepareGameplay: checkmateLetters.prepareAdmission
     });
   } else if (directSnap.exists) {
 
@@ -9003,7 +9009,8 @@ exports.submitCheckmate = onCall(async request => {
     throw new HttpsError("invalid-argument", "Transmission finale incomplète.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: finalSession } = await getActiveSession(sessionId, true);
+  if (finalSession.checkmateLetters !== undefined) return checkmateLetters.checkmate(request);
   const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const missionRef = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
@@ -9738,3 +9745,28 @@ const collectedInfo = require("./lib/collected-info").createCollectedInfo({
 exports.getCollectedInfoConfig = onCall(collectedInfo.getConfig);
 exports.configureCollectedInfo = onCall(collectedInfo.configure);
 exports.submitCollectedInfo = onCall(collectedInfo.submit);
+
+
+// Final letters are independent of collected-info and Course Express policies.
+const checkmateLetters = require("./lib/checkmate-letters").createCheckmateLetters({
+  db, Timestamp, HttpsError, getMissions: () => MISSION, nowMs: () => Date.now()
+});
+exports.getCheckmateLettersStatus = onCall(checkmateLetters.status);
+exports.syncCheckmateLettersOnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (!after?.agencyId) return;
+  const signature = p => JSON.stringify([p?.participation, p?.missions, p?.activeMissionIds, p?.completedMissionIds]);
+  if (signature(before) !== signature(after)) await checkmateLetters.syncLetters(event.params.sessionId, after.agencyId);
+});
+exports.syncCheckmateLettersOnSession = onDocumentWritten({
+  document: "sessions/{sessionId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (after?.checkmateLetters?.version !== 1 || after.status !== "RUNNING" ||
+      (before?.status === after.status && before?.registrationRevision === after.registrationRevision)) return;
+  await Promise.all(AGENCY_ORDER.map(agencyId => checkmateLetters.syncLetters(event.params.sessionId, agencyId)));
+});

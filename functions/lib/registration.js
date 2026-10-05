@@ -36,7 +36,7 @@ function hasExplicitMode(session) {
  * capacity checks conflict and retry as a single Firestore transaction.
  */
 async function claimPreparedParticipant({ db, sessionId, playerId, uid, token, Timestamp, HttpsError,
-  normalizePlayerMissions, canonicalAgentCode }) {
+  normalizePlayerMissions, canonicalAgentCode, prepareGameplay }) {
   if (typeof uid !== "string" || !uid.trim()) {
     throw new HttpsError("unauthenticated", "Authentification requise.");
   }
@@ -134,10 +134,12 @@ async function claimPreparedParticipant({ db, sessionId, playerId, uid, token, T
       }
     }
     const original = data || fresh.player;
+    const gameplay = prepareGameplay ? await prepareGameplay({ tx, sessionRef, session, playerId, player: original }) : { patch: {}, save() {} };
     const state = data ? data.participation : participation.createParticipation(now.toMillis());
     const next = participation.transitionParticipation(state, "JOIN", now.toMillis());
-    const patch = { participation: next, uid, claimedAt: original.claimedAt || now };
+    const patch = { ...gameplay.patch, participation: next, uid, claimedAt: original.claimedAt || now };
     const activeDistribution = { ...summary.activeByAgency, [agencyId]: summary.activeByAgency[agencyId] + 1 };
+    gameplay.save();
     // No existing dossier, score or collective document is rewritten.
     if (data) tx.update(playerRef, patch);
     else {
