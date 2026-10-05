@@ -21,7 +21,7 @@
     for (const [value, label] of [["", "Choisir explicitement…"], ["TREATED", "Parcours traité : échecs et abandons admis, Family Reunion réussie"], ["SUCCESS_ONLY", "Toutes les missions réussies — un échec peut bloquer le final"]]) { const option = el("option", label); option.value = value; letterPolicy.appendChild(option); }
     letterPolicy.value = "";
     const info = el("p", "Course Express en mode de test : deux destinations précises attribuées aléatoirement par agent, dans un ordre libre. Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
-    const status = el("p"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
+    const status = el("p", "Vérification automatique de la partie en cours…"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
     const all = [refresh, mode, capacity, qr, ack, paper, createButton, letters, letterPolicy];
     function alive() {
@@ -59,6 +59,7 @@
     refresh.onclick = async () => {
       if (!alive() || refresh.disabled) return;
       const ticket = ++generation; busy = true; options = null; completed = false; ack.checked = paper.checked = false; qrOptions(); controls();
+      status.textContent = "Vérification de la partie en cours et des modes disponibles…";
       try {
         const response = await call("getNewSessionOptions")({});
         if (!alive() || ticket !== generation) return;
@@ -120,13 +121,27 @@
       if (!alive() || pending || !options) return;
       const sid = runtime?.sessionId || null, state = sid ? runtime.status : "NONE";
       if (sid !== options.current.sessionId || state !== options.current.status) {
+        // Only an observed end of the blocking game schedules another read.
+        // No stop/create/start is ever sent automatically.
+        const ended = !completed && options.current.canCreate === false &&
+          sid === options.current.sessionId && state === "FINISHED";
         generation++; busy = false; options = null; ack.checked = paper.checked = false;
         if (!completed) status.textContent = "L'état de la session a changé. Actualisez les options avant de créer une partie.";
         controls();
+        if (ended) scheduleOptionsRead();
       }
     }
     function dispose() { disposed = true; generation++; options = pending = null; all.forEach(n => { n.disabled = true; }); }
+    function scheduleOptionsRead() {
+      const ticket = generation;
+      // Defer until mounting is finished. An immediate manual check wins and
+      // invalidates this scheduled read, so initialization cannot duplicate it.
+      Promise.resolve().then(() => {
+        if (alive() && ticket === generation && !options && !pending && !busy && !completed) return refresh.onclick();
+      });
+    }
     qrOptions(); controls();
+    scheduleOptionsRead();
     return Object.freeze({ observeRuntime, dispose });
   }
   root.SpySessionCreation = Object.freeze({ mount });
