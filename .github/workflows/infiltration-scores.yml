@@ -1,0 +1,52 @@
+name: Infiltration score integration (no deployment)
+on:
+  push:
+    branches: [feature/infiltration-score-consistency]
+permissions:
+  contents: read
+jobs:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/infiltration-score-consistency' &&
+      github.event.head_commit.message == 'build: integrate Infiltration and score consistency after grouped checks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Integrate the bounded block on this feature branch
+        run: |
+          node --check tools/integrate-infiltration-scores.mjs
+          node tools/integrate-infiltration-scores.mjs
+          node --check functions/index.js
+          node --check functions/lib/score-totals.js
+          node --check functions/lib/infiltration-award.js
+          node --check public/app.js
+          node --check public/score-audit.js
+          node --check tests/infiltration-award-cases.mjs
+          node --check tests/score-audit-ui.test.mjs
+          git diff --check
+          git diff --exit-code -- functions/lib/scoring.js functions/lib/participation.js functions/lib/dead-drop-award.js functions/lib/numbers-station-award.js functions/lib/safe-route-award.js functions/lib/course-express-award.js functions/lib/intel-mission-awards.js functions/lib/contact-mission-awards.js functions/lib/contact-departures.js firestore.rules firebase.json .firebaserc data
+      - name: Test actual Infiltration and existing regressions with local doubles
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/score-audit-ui.test.mjs > /tmp/infiltration-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/infiltration-tests.log; tail -12 /tmp/infiltration-tests.log; exit 1; }
+          grep -E '^# Subtest: Infiltration|^# Subtest: Score audit|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/infiltration-tests.log
+      - name: Save verified integration and remove its one-time tool
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git rm tools/integrate-infiltration-scores.mjs
+          git add functions/index.js public/app.js public/index.html tests/runtime.test.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
+          git diff --cached --stat
+          git commit -m "feat(infiltration): integrate conserved transfers and organizer score diagnostics"
+          git push origin HEAD:refs/heads/feature/infiltration-score-consistency
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
