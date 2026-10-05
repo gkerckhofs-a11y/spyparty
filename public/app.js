@@ -500,7 +500,7 @@ function personalMissionActionHtml(missionId, state) {
 
   if (meta.type === "QR_RACE") {
     const remaining = personalTimedRemainingMsClient(missionId, state || {});
-    const required = Math.max(1, Number(meta.requiredScans || 2));
+    const required = currentPlayer?.courseAssignment ? 2 : Math.max(1, Number(meta.requiredScans || 2));
     const count = Array.isArray(state && state.scannedLocations) ? state.scannedLocations.length : 0;
     return `
       <div class="flash-countdown-wrap personal-race-countdown-wrap">
@@ -508,7 +508,8 @@ function personalMissionActionHtml(missionId, state) {
         <div class="flash-countdown personal-race-countdown" id="personalMissionCountdown">${formatCountdown(remaining)}</div>
       </div>
       <div class="notice compact mission-objective"><strong>${count}/${required}</strong> QR distinct${required > 1 ? "s" : ""} validé${count > 1 ? "s" : ""}</div>
-      ${scannerButton("SCANNER UN QR DE TERRAIN", missionId)}
+      ${typeof SpyGameplayV2 !== "undefined" ? SpyGameplayV2.courseHtml(currentPlayer, esc) : ""}
+      ${scannerButton(currentPlayer?.courseAssignment ? "SCANNER UN DES DEUX POINTS ASSIGNÉS" : "SCANNER UN QR DE TERRAIN", missionId)}
       ${abandonButton(missionId)}
     `;
   }
@@ -1293,6 +1294,7 @@ function agencyOperationHtml() {
       }
     `;
   } else if (missionId === "M12") {
+    if (currentSession?.gameplayRules?.version === 2) return "";
     action = `
       <div class="checkmate-grid">
         <input class="input compact-input" id="check-target" placeholder="IDENTITÉ DE LA CIBLE">
@@ -3784,11 +3786,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   if (typeof locationRenderGeneration !== "undefined") locationRenderGeneration++;
   if (disposeDepartureTerminal) disposeDepartureTerminal();
   stopPlayerListeners();
-  let terminalClosed = false, superseded = false, departureControls = null;
-  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); };
+  let terminalClosed = false, superseded = false, departureControls = null, gameplayControls = null;
+  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); gameplayControls?.dispose(); };
   const closeTerminal = (message, status = "ACCESS_LOST") => {
     if (superseded) return;
     terminalClosed = true;
+    gameplayControls?.dispose();
     stopPlayerListeners();
     try { closeQrScanner(); } catch (_) {}
     currentPlayer = null;
@@ -3804,7 +3807,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   };
   // Gate queued callbacks so a stale snapshot cannot rebuild a closed terminal.
   const watch = (ref, next) => ref.onSnapshot(snap => {
-    if (!terminalClosed && !superseded) next(snap);
+    if (!terminalClosed && !superseded) { next(snap); gameplayControls?.update(); }
   }, error => {
     if (terminalClosed || superseded) return;
     if (ref === playerRef && initialPlayer.participation && SpyDepartures.isPermissionDenied(error)) {
@@ -4150,6 +4153,13 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     }
     notificationSnapshotInitialized = true;
   }));
+
+  if (typeof SpyGameplayV2 !== "undefined") gameplayControls = SpyGameplayV2.mount({
+    intelHost: document.getElementById("acquiredIntel")?.parentElement,
+    missionHost: document.getElementById("missionBoard")?.parentElement, call,
+    getContext: () => ({ sessionId: currentPlayerSessionId, playerId: currentPlayerId, player: currentPlayer, session: currentSession })
+  });
+  gameplayControls?.update(true);
 
   playerTimer = setInterval(() => {
     if (terminalClosed || superseded) return;

@@ -39,8 +39,10 @@ service cloud.firestore {
       allow read, write: if organizer();
     }
 
+    // Protocols contain the phrases used by Info collectée. Players already
+    // receive their own protocol on their owner-only player document.
     match /agencies/{docId} {
-      allow read: if signedIn();
+      allow read: if organizer();
       allow write: if organizer();
     }
 

@@ -5183,6 +5183,7 @@ exports.createSession = onCall(async request => {
     adaptiveNetworks.M09 = buildAdaptiveIntelNetwork(selected, "M09", MISSION.M09, 2);
   }
 
+  const gameplaySetup = await gameplayV2.prepareCreation(request.data || {}, agencyMap, selected);
   const sessionId = sessionIdNow();
   const sessionRef = db.collection("sessions").doc(sessionId);
   const batch = sessionCreation.draft(creationContext, sessionRef, request);
@@ -5227,6 +5228,7 @@ exports.createSession = onCall(async request => {
   batch.set(sessionRef, {
     sessionId,
     ...registrationFields.session,
+    ...(gameplaySetup ? { gameplayRules: gameplaySetup.rule } : {}),
     status: "READY",
     playerCount,
     distribution,
@@ -5403,6 +5405,7 @@ exports.createSession = onCall(async request => {
 
     batch.set(sessionRef.collection("players").doc(agent.id), {
       agentKey: agent.id,
+      ...(gameplaySetup ? gameplaySetup.playerFields(agent.id) : {}),
       ...registrationFields.player,
       agencyId: item.agencyId,
       agencyName: agency.name || item.agencyId,
@@ -5475,6 +5478,11 @@ exports.createSession = onCall(async request => {
       M09: adaptiveNetworks.M09 ? adaptiveNetworks.M09.byPlayer[agent.id].objective : null,
       createdAt: now
     });
+  }
+
+  if (gameplaySetup) {
+    batch.set(sessionRef.collection("privateGame").doc("config"), gameplaySetup.config);
+    batch.set(sessionRef.collection("privateGame").doc("letters"), gameplaySetup.letters);
   }
 
   batch.set(sessionRef.collection("public").doc("appConfig"), {
@@ -5793,7 +5801,7 @@ exports.claimAgent = onCall(async request => {
   if (registration.hasExplicitMode(session)) {
     player = await registration.claimPreparedParticipant({
       db, sessionId, playerId, uid: request.auth.uid, token, Timestamp, HttpsError,
-      normalizePlayerMissions, canonicalAgentCode
+      normalizePlayerMissions, canonicalAgentCode, prepareGameplay: gameplayV2.prepareAdmission
     });
   } else if (directSnap.exists) {
 
@@ -8949,7 +8957,8 @@ exports.submitCheckmate = onCall(async request => {
     throw new HttpsError("invalid-argument", "Transmission finale incomplète.");
   }
 
-  await getActiveSession(sessionId, true);
+  const { session: finalSession } = await getActiveSession(sessionId, true);
+  if (finalSession.gameplayRules?.version === 2) return gameplayV2.checkmate(request);
   const { player } = await getOwnedPlayer(sessionId, playerId, request.auth.uid);
   const sessionRef = db.collection("sessions").doc(sessionId);
   const missionRef = sessionRef.collection("agencyMissions").doc(`M12-${player.agencyId}`);
@@ -9616,3 +9625,34 @@ function intelMissionAwardResponse(result, intelAvailabilityPending = false) {
     nextMissionPending: !!result.nextMissionPending, intelAvailabilityPending,
     ...(result.award ? { points: result.points, agencyPoints: result.agencyPoints } : {}) };
 }
+
+
+// Gameplay V2 is frozen on explicitly created sessions, never migrated in place.
+const gameplayV2 = require("./lib/gameplay-v2").createGameplayV2({
+  db, Timestamp, HttpsError, getMissions: () => MISSION,
+  normalizePlayerMissions, protocolFor: recognitionProtocolFor
+});
+exports.submitCollectedInfo = onCall(request => gameplayV2.collect(request));
+exports.getGameplayV2Status = onCall(async request => {
+  await refreshMissionConfig();
+  return gameplayV2.status(request);
+});
+exports.syncGameplayV2OnPlayer = onDocumentWritten({
+  document: "sessions/{sessionId}/players/{playerId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (!after?.agencyId) return;
+  const changed = !before || JSON.stringify([before.participation, before.activeMissionIds, before.completedMissionIds]) !==
+    JSON.stringify([after.participation, after.activeMissionIds, after.completedMissionIds]);
+  if (changed) await gameplayV2.syncLetters(event.params.sessionId, after.agencyId);
+});
+exports.syncGameplayV2OnSession = onDocumentWritten({
+  document: "sessions/{sessionId}", region: "europe-west1"
+}, async event => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  if (after?.gameplayRules?.version !== 2 || after.status !== "RUNNING" ||
+      (before?.status === after.status && before?.registrationRevision === after.registrationRevision)) return;
+  await Promise.all(AGENCY_ORDER.map(agencyId => gameplayV2.syncLetters(event.params.sessionId, agencyId)));
+});
