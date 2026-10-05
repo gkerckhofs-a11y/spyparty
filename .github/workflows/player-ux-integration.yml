@@ -1,20 +1,18 @@
 name: Integrate player UX hotfix (no deployment)
 on:
-  push:
-    branches: [release/spy-party-v2]
   pull_request:
     branches: [feature/course-express-assigned-pair]
 permissions:
   contents: read
 concurrency:
-  group: spy-player-ux-integration
+  group: spy-player-ux-integration-final
   cancel-in-progress: false
 jobs:
   integrate:
     if: >-
       github.repository == 'gkerckhofs-a11y/spyparty' &&
-      ((github.event_name == 'push' && github.event.head_commit.message == 'ci: integrate the reviewed player UX hotfix') ||
-      (github.event_name == 'pull_request' && github.head_ref == 'release/spy-party-v2' && github.event.pull_request.head.repo.full_name == github.repository))
+      github.head_ref == 'release/spy-party-v2' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -22,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '${{ github.event.pull_request.head.sha || github.sha }}'
+          ref: '${{ github.event.pull_request.head.sha }}'
           fetch-depth: 0
           persist-credentials: true
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
