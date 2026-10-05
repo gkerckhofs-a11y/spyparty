@@ -8,7 +8,7 @@ jobs:
   integrate-once:
     if: >-
       github.ref == 'refs/heads/feature/course-express-assigned-pair' &&
-      github.event.head_commit.message == 'build: integrate assigned Course Express destinations after regression checks'
+      github.event.head_commit.message == 'build: verify assigned Course Express after integration quoting fix'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -27,6 +27,16 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const file='tools/integrate-course-destinations.mjs';
+          const text=fs.readFileSync(file,'utf8');
+          const wrong=String.fromCharCode(92,92,36,123),right=String.fromCharCode(92,36,123);
+          const parts=text.split(wrong);
+          if(parts.length!==7)throw new Error('Unexpected integration interpolation count');
+          fs.writeFileSync(file,parts.join(right));
+          console.log('Integration template quoting corrected (six nested interpolations).');
+          NODE
           node --check tools/integrate-course-destinations.mjs
           node tools/integrate-course-destinations.mjs
           node --check functions/index.js
@@ -46,7 +56,7 @@ jobs:
         run: |
           git config user.name "Spy Party integration tests"
           git config user.email "integration@example.invalid"
-          git rm tools/integrate-course-destinations.mjs
+          git rm -f tools/integrate-course-destinations.mjs
           git add functions/index.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js tests/runtime.test.mjs tests/course-destinations-cases.mjs tests/session-creation-ui.test.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
           git diff --cached --stat
           git commit -m "feat(m13): integrate verified fixed random destinations and named player guidance"
