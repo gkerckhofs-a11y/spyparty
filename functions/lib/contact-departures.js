@@ -31,7 +31,7 @@ function shouldSync(before, after) {
 }
 
 function createContactSupport({ db, Timestamp, HttpsError, getMissions, normalizePlayerMissions,
-  withMissionCompletion, afterCompletion = async () => {} }) {
+  withMissionCompletion, planFamilyCompletion, afterCompletion = async () => {} }) {
   const fail = message => { throw new HttpsError("failed-precondition", message); };
   const sessionRefFor = sid => db.collection("sessions").doc(sid);
   async function readSession(tx, sessionRef, requireRunning = false) {
@@ -129,25 +129,20 @@ function createContactSupport({ db, Timestamp, HttpsError, getMissions, normaliz
         const state = { ...m01, effectiveRequiredContacts: goal.required, requiredContacts: goal.required,
           progressValue: `${Math.min(goal.confirmed, goal.required)}/${goal.required}`, contactAvailability: goal.availability };
         if (goal.confirmed >= goal.required) {
-          const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
-          const receiptRef = sessionRef.collection("personalAwards").doc(`M01-${playerId}`);
-          const [scoreSnap, receipt] = await Promise.all([tx.get(scoreRef), tx.get(receiptRef)]);
-          if (receipt.exists || !scoreSnap.exists) fail("Historique de récompense Family Reunion incohérent.");
-          const points = missions.M01.pointsAgent;
-          const score = scoreSnap.data();
-          const total = (score.score ?? 0) + points, personal = (score.personalPoints ?? 0) + points, own = (player.score ?? 0) + points;
-          if (!Number.isFinite(points) || points < 0 || ![total, personal, own].every(Number.isFinite)) fail("Score de contact invalide.");
-          const next = withMissionCompletion({ ...player, missions: { ...normalized.missions, M01: state } }, "M01", {
-            ...state, completedAt: now, pointsAwarded: points, completionReason: "AVAILABLE_CONTACTS_RECONCILED"
-          });
-          Object.assign(patch, next, { score: own }); completed = true;
-          writes.push(["update", scoreRef, { score: total, personalPoints: personal, updatedAt: now }]);
-          writes.push(["set", receiptRef, { missionId: "M01", playerId, points, completedAt: now }]);
-          writes.push(["set", sessionRef.collection("events").doc(`CONTACT_M01_COMPLETE__${playerId}`), {
-            type: "MISSION_COMPLETE", missionId: "M01", playerId, agencyId: player.agencyId,
-            agentCode: player.agentCode, pointsAgent: points, createdAt: now
-          }]);
-        } else if (!same(state, player.missions?.M01)) patch.missions = { ...normalized.missions, M01: state };
+          if (typeof planFamilyCompletion !== "function") fail("Attribution Family Reunion non configurée.");
+          const planned = await planFamilyCompletion({ tx, sessionRef, session: context.session, rows,
+            claims: [{ playerId, missionId: "M01", complete: true,
+              reason: "AVAILABLE_CONTACTS_RECONCILED", patch: { ...state, completionReason: "AVAILABLE_CONTACTS_RECONCILED" } }] });
+          for (const [method, dest, data] of planned.writes) {
+            if (dest.path === ref.path) Object.assign(patch, data);
+            else writes.push([method, dest, data]);
+          }
+          completed = planned.awards.some(award => award.playerId === playerId);
+        } else if (!same(state, player.missions?.M01)) {
+          // Updating a contact goal is not a reason to renormalize other missions
+          // and replace their stored duration with current configuration.
+          patch.missions = { ...(player.missions || {}), M01: state };
+        }
       }
       if (missions.M07.enabled !== false && !terminal(m07.status) && AGENCIES.includes(key(player.foreignContactTargetAgencyId))) {
         const choices = AGENCIES.filter(id => id !== player.agencyId && rows.some(p => p.agencyId === id && active(p)));

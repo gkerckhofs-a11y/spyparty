@@ -200,7 +200,7 @@ function createContactMissionAwards({ db, Timestamp, HttpsError, getMissions, no
       }
       if (mid === "M01" && contact.status === "CONFIRMED") {
         return { ok: true, status: "CONFIRMED", alreadyConfirmed: true, contactId: ref.id, agencyId: source.agencyId,
-          awards: [], message: "Ce contact est déjà authentifié. Aucune nouvelle récompense." };
+          awards: [], completedPlayerIds: players.filter(p => state(p, mid).finished).map(p => p.id), message: "Ce contact est déjà authentifié. Aucune nouvelle récompense." };
       }
       let claims;
       if (mid === "M01") {
@@ -229,7 +229,7 @@ function createContactMissionAwards({ db, Timestamp, HttpsError, getMissions, no
         });
       }
       return { ok: true, status: "CONFIRMED", alreadyConfirmed: contact.status === "CONFIRMED", contactId: ref.id,
-        agencyId: source.agencyId, awards: planned.awards,
+        agencyId: source.agencyId, awards: planned.awards, completedPlayerIds: players.filter(p => state(p, mid).finished).map(p => p.id),
         sourceCompleted: planned.awards.some(a => a.playerId === playerId), targetCompleted: planned.awards.some(a => a.playerId === targetPlayerId),
         message: mid === "M01" ? `Contact confirmé avec l'Agent ${target.agentCode}.` : "Contact étranger authentifié." };
     });
