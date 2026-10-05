@@ -53,7 +53,11 @@ function createInfiltrationAward({ db, Timestamp, HttpsError, getMission, normal
   function preserveMissions(player, next) {
     const missions = { ...next.missions };
     for (const [id, state] of Object.entries(player.missions || {})) if (id !== ID && state && typeof state === "object" && !Array.isArray(state) && missions[id]) {
-      missions[id] = { ...missions[id], ...state, status: missions[id].status };
+      // Historical terminal records are not new mission templates. Preserve
+      // their exact fields rather than filling absent progress with defaults.
+      missions[id] = ["COMPLETE", "FAILED", "ABANDONED", "DISABLED"].includes(state.status)
+        ? { ...state }
+        : { ...missions[id], ...state, status: missions[id].status };
     }
     return missions;
   }

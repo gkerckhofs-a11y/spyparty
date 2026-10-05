@@ -1115,6 +1115,10 @@ async function logEvent(sessionId, data) {
 }
 
 async function completePersonalMission(sessionId, playerId, missionId, patch = {}, intelReward = null, actor = {}) {
+  if (missionId === "M14") {
+    const previous = await infiltrationAward.replay({ sessionId, playerId, actorUid: actor.uid });
+    if (previous.handled) return finishInfiltrationOutcome(previous, sessionId, playerId);
+  }
   if (["M01", "M07"].includes(missionId)) {
     const s = await db.collection("sessions").doc(sessionId).get();
     if (s.exists && Object.hasOwn(s.data(), "participationMode")) {
@@ -8540,7 +8544,12 @@ exports.submitInfiltration = onCall(async request => {
   if (!sessionId || !playerId || !targetToken) {
     throw new HttpsError("invalid-argument", "Scan d'infiltration incomplet.");
   }
-  await getActiveSession(sessionId, true);
+  const { session: infiltrationSession } = await getActiveSession(sessionId, true);
+  if (Object.hasOwn(infiltrationSession, "participationMode")) {
+    const result = await infiltrationAward.submit({ sessionId, playerId, actorUid: request.auth.uid, targetToken });
+    const completed = await finishInfiltrationOutcome(result, sessionId, playerId);
+    return infiltrationResponse(completed);
+  }
   const sessionRef = db.collection("sessions").doc(sessionId);
   const sourceRef = sessionRef.collection("players").doc(playerId);
 
@@ -9672,4 +9681,30 @@ async function finishContactResult(result, sessionId, missionId, viewerId, recon
   if (fullCellPending || nextMissionPending) message += " Rencontre enregistrée ; le suivi de mission reste à vérifier par l'organisateur.";
   if (reconciliationPending) message += " La mise à jour des disponibilités reste à vérifier.";
   return { ...result, message, fullCellPending, nextMissionPending, reconciliationPending };
+}
+
+
+// Infiltration: personal contribution is weighted; actual stolen points are not.
+const infiltrationAward = require("./lib/infiltration-award").createInfiltrationAward({
+  db, Timestamp, HttpsError, getMission: () => MISSION.M14,
+  normalizePlayerMissions, withMissionCompletion, infiltrationIntelFromTarget
+});
+exports.getAgencyScoreBreakdown = onCall(infiltrationAward.report);
+async function finishInfiltrationOutcome(result, sessionId, playerId) {
+  if (result.receiptId) {
+    try { await ensurePersonalTimedMissionStarted(sessionId, playerId); result.nextMissionPending = false; }
+    catch (_) { result.nextMissionPending = true; }
+  }
+  return result;
+}
+function infiltrationResponse(result) {
+  let message;
+  if (result.historicalCompletion) message = "Infiltration était déjà accomplie. Aucun gain recalculé et aucun nouveau transfert.";
+  else if (result.alreadyComplete) message = "Infiltration déjà enregistrée. Aucun nouveau gain, transfert ou renseignement ajouté.";
+  else message = (result.stolenPoints > 0
+      ? `Infiltration réussie : ${Number(result.stolenPoints.toFixed(2))} points transférés du ${result.targetAgencyId} à votre agence.`
+      : "Infiltration réussie. Aucun point transféré.") +
+    ` +${result.personalPoints} points personnels ; +${Number(result.agencyPoints.toFixed(2))} points de contribution à votre agence.`;
+  if (result.nextMissionPending) message += " Gain et renseignement enregistrés ; le suivi de la mission suivante reste à vérifier.";
+  return { ok: true, ...result, message, nextMissionPending: !!result.nextMissionPending };
 }
