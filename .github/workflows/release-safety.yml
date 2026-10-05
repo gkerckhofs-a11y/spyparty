@@ -22,16 +22,16 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Archive the exact repository source for review (no credentials or live data)
         run: |
           mkdir -p /tmp/spy-review
-          git archive --format=tar.gz HEAD functions public tests docs tools AGENTS.md firebase.json firestore.rules firestore.indexes.json package.json .github .firebaserc .gitignore > /tmp/spy-review/source.tar.gz
+          git archive --format=tar.gz HEAD functions public tests docs tools AGENTS.md firebase.json firestore.rules firestore.indexes.json .github .firebaserc .gitignore > /tmp/spy-review/source.tar.gz
           git rev-parse HEAD > /tmp/spy-review/COMMIT.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: spy-source-review
           path: /tmp/spy-review/
@@ -46,7 +46,7 @@ jobs:
           cat /tmp/spy-rules.log
       - name: Preserve the dependency resolution used by this run
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spy-emulator-resolution
           path: tests/emulator/package-lock.json
