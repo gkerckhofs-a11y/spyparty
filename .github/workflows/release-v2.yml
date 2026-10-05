@@ -9,7 +9,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integrate-once:
-    if: github.event.head_commit.message == 'build: consolidate Course Express and collected information'
+    if: >-
+      github.event.head_commit.message == 'build: consolidate Course Express and collected information'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
