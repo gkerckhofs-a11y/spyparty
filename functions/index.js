@@ -1305,6 +1305,10 @@ async function syncFullCellForAgency(sessionId, agencyId) {
     ]);
 
     const state = missionSnap.exists ? missionSnap.data() : {};
+    if (state.status === "COMPLETE") {
+      result = { complete: true, alreadyComplete: true, completedCount: state.completedCount, total: state.totalAgents };
+      return;
+    }
     const score = scoreSnap.exists ? scoreSnap.data() : {};
     const complete = completedCount >= total;
     const wasComplete = state.status === "COMPLETE";
@@ -1355,7 +1359,7 @@ async function syncFullCellForAgency(sessionId, agencyId) {
     result = { complete, completedCount, total };
   });
 
-  if (result && result.complete) {
+  if (result && result.complete && !result.alreadyComplete) {
     await logEvent(sessionId, {
       type: "AGENCY_MISSION_SYNC",
       missionId: "M02",
@@ -1917,83 +1921,40 @@ function playerReadyForRendezvous09(player) {
 }
 
 
+async function collectiveSessionInTransaction(tx, sessionRef) {
+  const [session, runtime] = await Promise.all([
+    tx.get(sessionRef), tx.get(db.collection("runtime").doc("active"))
+  ]);
+  if (!session.exists || session.data().status !== "RUNNING") return null;
+  if (registration.hasExplicitMode(session.data()) &&
+      (!runtime.exists || runtime.data().sessionId !== sessionRef.id || runtime.data().status !== "RUNNING")) return null;
+  return session.data();
+}
+
 async function syncRendezvousGate09(sessionId, agencyId) {
-  const sessionRef =
-    db.collection("sessions").doc(sessionId);
-
-  const m02Ref =
-    sessionRef.collection("agencyMissions")
-      .doc(`M02-${agencyId}`);
-
-  const m10Ref =
-    sessionRef.collection("agencyMissions")
-      .doc(`M10-${agencyId}`);
-
-  const [m02Snap, m10Snap] =
-    await Promise.all([
-      m02Ref.get(),
-      m10Ref.get()
-    ]);
-
-  if (!m02Snap.exists || !m10Snap.exists) {
-    return {
-      ready: false,
-      reason: "STATE_MISSING"
-    };
-  }
-
-  const m02 = m02Snap.data() || {};
-  const m10 = m10Snap.data() || {};
-
-  const fullCellComplete =
-    clean(m02.status).toUpperCase() === "COMPLETE";
-
-  const status =
-    clean(m10.status).toUpperCase();
-
-  if (!fullCellComplete) {
-    return {
-      ready: false,
-      reason: "FULL_CELL_PENDING",
-      status
-    };
-  }
-
-  // Une tentative commencée ou terminée
-  // ne doit jamais être réinitialisée.
-  if (
-    ["ACTIVE", "COMPLETE", "FAILED"].includes(status)
-  ) {
-    return {
-      ready: true,
-      status
-    };
-  }
-
-  const now = Timestamp.now();
-
-  await m10Ref.set({
-    missionId: "M10",
-    agencyId,
-    status: "AVAILABLE",
-    windowSeconds: 300,
-    requiredParticipants: 0,
-    requiredPlayerIds: [],
-    requiredAgentCodes: [],
-    presenceByPlayer: {},
-    presenceCodes: {},
-    progressValue: "0/?",
-    activatedAt: m10.activatedAt || now,
-    startedAt: null,
-    startedGameElapsedMs: null,
-    pointsAwarded: 0,
-    updatedAt: now
-  }, { merge: true });
-
-  return {
-    ready: true,
-    status: "AVAILABLE"
-  };
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const m02Ref = sessionRef.collection("agencyMissions").doc(`M02-${agencyId}`);
+  const m10Ref = sessionRef.collection("agencyMissions").doc(`M10-${agencyId}`);
+  return db.runTransaction(async tx => {
+    const session = await collectiveSessionInTransaction(tx, sessionRef);
+    if (!session) return { ready: false, reason: "NOT_RUNNING" };
+    const [m02Snap, m10Snap] = await Promise.all([tx.get(m02Ref), tx.get(m10Ref)]);
+    if (!m02Snap.exists || !m10Snap.exists) return { ready: false, reason: "STATE_MISSING" };
+    const m02 = m02Snap.data(), m10 = m10Snap.data();
+    const status = clean(m10.status).toUpperCase();
+    if (clean(m02.status).toUpperCase() !== "COMPLETE") return { ready: false, reason: "FULL_CELL_PENDING", status };
+    if (["AVAILABLE", "ACTIVE", "COMPLETE", "FAILED", "DISABLED"].includes(status)) return { ready: true, status };
+    if (status !== "LOCKED") return { ready: false, reason: "INCOMPATIBLE_STATE", status };
+    const now = Timestamp.now();
+    tx.update(m10Ref, {
+      missionId: "M10", agencyId, status: "AVAILABLE", windowSeconds: 300,
+      requiredParticipants: 0, requiredPlayerIds: [], requiredAgentCodes: [],
+      presenceByPlayer: {}, presenceCodes: {}, progressValue: "0/?",
+      activatedAt: m10.activatedAt || now, startedAt: null,
+      startedGameElapsedMs: null, pointsAwarded: 0, updatedAt: now
+    });
+    return { ready: true, status: "AVAILABLE" };
+  });
 }
 
 
@@ -2636,26 +2597,14 @@ async function activateFlashTransmissionForAgency(
       .collection("admin")
       .doc(`flashM11_${agencyId}`);
 
-  const [
-    sessionSnap,
-    m11Snap,
-    playersSnap,
-    locationsSnap
-  ] = await Promise.all([
-    sessionRef.get(),
-
-    m11Ref.get(),
-
-    sessionRef
-      .collection("players")
-      .where(
-        "agencyId",
-        "==",
-        agencyId
-      )
-      .get(),
-
-    db.collection("locations").get()
+  // The roster, clock, assignment and private codes share one transaction.
+  // Concurrent activations re-read the winner instead of replacing its codes.
+  return db.runTransaction(async tx => {
+  const [sessionSnap, m11Snap, secretSnap, runtimeSnap, gateSnap, eventSnap] = await Promise.all([
+    tx.get(sessionRef), tx.get(m11Ref), tx.get(secretRef),
+    tx.get(db.collection("runtime").doc("active")),
+    tx.get(sessionRef.collection("agencyMissions").doc(`M15-${agencyId}`)),
+    tx.get(sessionRef.collection("events").doc(`FLASH_EXCHANGE_ACTIVATED__${agencyId}`))
   ]);
 
   if (!sessionSnap.exists) {
@@ -2664,6 +2613,14 @@ async function activateFlashTransmissionForAgency(
       reason: "SESSION_MISSING"
     };
   }
+
+  const activationSession = sessionSnap.data();
+  if (activationSession.status !== "RUNNING") return { activated: false, reason: "NOT_RUNNING" };
+  if (registration.hasExplicitMode(activationSession) &&
+      (!runtimeSnap.exists || runtimeSnap.data().sessionId !== sessionId || runtimeSnap.data().status !== "RUNNING")) {
+    return { activated: false, reason: "INACTIVE_SESSION" };
+  }
+  if (!m11Snap.exists) return { activated: false, reason: "STATE_MISSING" };
 
   const current =
     m11Snap.exists
@@ -2676,8 +2633,7 @@ async function activateFlashTransmissionForAgency(
     ).toUpperCase();
 
   if (
-    currentStatus === "ACTIVE" &&
-    current.mode === "CODE_EXCHANGE_V2"
+    currentStatus === "ACTIVE"
   ) {
     return {
       activated: false,
@@ -2686,7 +2642,7 @@ async function activateFlashTransmissionForAgency(
   }
 
   if (
-    ["COMPLETE", "FAILED"]
+    ["COMPLETE", "FAILED", "DISABLED"]
       .includes(currentStatus)
   ) {
     return {
@@ -2695,10 +2651,23 @@ async function activateFlashTransmissionForAgency(
     };
   }
 
+  if (secretSnap.exists || eventSnap.exists) {
+    throw new HttpsError("failed-precondition", "Échange M11 déjà enregistré avec un état incompatible. Aucun code recréé.");
+  }
+  if (registration.hasExplicitMode(activationSession) &&
+      (!gateSnap.exists || !["COMPLETE", "FAILED"].includes(gateSnap.data().status))) {
+    return { activated: false, reason: "M15_PENDING" };
+  }
+  const [playersSnap, locationsSnap] = await Promise.all([
+    tx.get(sessionRef.collection("players").where("agencyId", "==", agencyId).limit(121)),
+    tx.get(db.collection("locations"))
+  ]);
+  if (playersSnap.size > 120) throw new HttpsError("failed-precondition", "Effectif M11 hors capacité.");
+
   const allPlayers =
     playersSnap.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
+      ...doc.data(),
+      id: doc.id
     }));
 
   const explicitPlayers = flashDepartures.activationPlayers(sessionSnap.data(), allPlayers);
@@ -2740,8 +2709,8 @@ async function activateFlashTransmissionForAgency(
 
   locationsSnap.docs.forEach(doc => {
     locationMap[doc.id] = {
-      id: doc.id,
-      ...doc.data()
+      ...doc.data(),
+      id: doc.id
     };
   });
 
@@ -2888,8 +2857,7 @@ async function activateFlashTransmissionForAgency(
   const session =
     sessionSnap.data() || {};
 
-  const batch =
-    db.batch();
+  const batch = tx;
 
   batch.set(
     m11Ref,
@@ -3021,23 +2989,10 @@ async function activateFlashTransmissionForAgency(
     }
   );
 
-  await batch.commit();
-
-  await logEvent(
-    sessionId,
-    {
-      type:
-        "FLASH_EXCHANGE_ACTIVATED",
-
-      missionId:
-        "M11",
-
-      agencyId,
-
-      requiredParticipants:
-        players.length
-    }
-  );
+  tx.set(sessionRef.collection("events").doc(`FLASH_EXCHANGE_ACTIVATED__${agencyId}`), {
+    type: "FLASH_EXCHANGE_ACTIVATED", missionId: "M11", agencyId,
+    requiredParticipants: players.length, createdAt: now
+  });
 
   return {
     activated: true,
@@ -3045,6 +3000,7 @@ async function activateFlashTransmissionForAgency(
     requiredParticipants:
       players.length
   };
+  });
 }
 
 
@@ -3061,210 +3017,45 @@ async function activateFlashTransmissionForAgency(
  *
  * COMPLETE ou FAILED font avancer.
  */
-async function syncAgencyCollectiveChain(
-  sessionId,
-  agencyId
-) {
-  const sessionRef =
-    db.collection("sessions").doc(sessionId);
-
-  const refs = {
-    M10:
-      sessionRef
-        .collection("agencyMissions")
-        .doc(`M10-${agencyId}`),
-
-    M15:
-      sessionRef
-        .collection("agencyMissions")
-        .doc(`M15-${agencyId}`),
-
-    M11:
-      sessionRef
-        .collection("agencyMissions")
-        .doc(`M11-${agencyId}`),
-
-    M12:
-      sessionRef
-        .collection("agencyMissions")
-        .doc(`M12-${agencyId}`)
-  };
-
-  let [
-    m10Snap,
-    m15Snap,
-    m11Snap,
-    m12Snap
-  ] = await Promise.all([
-    refs.M10.get(),
-    refs.M15.get(),
-    refs.M11.get(),
-    refs.M12.get()
-  ]);
-
-  const terminal = status =>
-    ["COMPLETE", "FAILED"].includes(
-      clean(status).toUpperCase()
-    );
-
-  let m10 =
-    m10Snap.exists
-      ? m10Snap.data()
-      : {};
-
-  let m15 =
-    m15Snap.exists
-      ? m15Snap.data()
-      : {};
-
-  let m11 =
-    m11Snap.exists
-      ? m11Snap.data()
-      : {};
-
-  let m12 =
-    m12Snap.exists
-      ? m12Snap.data()
-      : {};
-
-  const now =
-    Timestamp.now();
-
-  /*
-   * M10 → M15
-   */
-  if (
-    terminal(m10.status) &&
-    ![
-      "AVAILABLE",
-      "ACTIVE",
-      "COMPLETE",
-      "FAILED"
-    ].includes(
-      clean(m15.status).toUpperCase()
-    )
-  ) {
-
-    await refs.M15.set({
-      missionId: "M15",
-      agencyId,
-
-      status:
-        "AVAILABLE",
-
-      durationMinutes:
-        Number(
-          MISSION.M15.durationMinutes ||
-          7
-        ),
-
-      requiredScans:
-        Number(
-          MISSION.M15.requiredScans ||
-          3
-        ),
-
-      progressValue:
-        "0/3",
-
-      startedAt:
-        null,
-
-      startedGameElapsedMs:
-        null,
-
-      pointsAwarded:
-        0,
-
-      activatedAt:
-        now,
-
-      updatedAt:
-        now
-
-    }, { merge: true });
-
-    m15 = {
-      ...m15,
-      status: "AVAILABLE"
-    };
-  }
-
-  /*
-   * Relire M15 car elle peut avoir été
-   * modifiée par une autre transaction.
-   */
-  m15Snap =
-    await refs.M15.get();
-
-  m15 =
-    m15Snap.exists
-      ? m15Snap.data()
-      : m15;
-
-  /*
-   * M15 → M11
-   */
-  if (
-    terminal(m15.status)
-  ) {
-    await activateFlashTransmissionForAgency(
-      sessionId,
-      agencyId
-    );
-  }
-
-  m11Snap =
-    await refs.M11.get();
-
-  m11 =
-    m11Snap.exists
-      ? m11Snap.data()
-      : m11;
-
-  /*
-   * M11 → M12
-   */
-  if (
-    terminal(m11.status) &&
-    ![
-      "ACTIVE",
-      "COMPLETE"
-    ].includes(
-      clean(m12.status).toUpperCase()
-    )
-  ) {
-
-    await refs.M12.set({
-      missionId: "M12",
-      agencyId,
-
-      status:
-        "ACTIVE",
-
-      progressValue:
-        m12.progressValue ||
-        "0/4",
-
-      startedAt:
-        m12.startedAt ||
-        now,
-
-      pointsAwarded:
-        Number(
-          m12.pointsAwarded || 0
-        ),
-
-      updatedAt:
-        now
-
-    }, { merge: true });
-  }
-
-  return {
-    ok: true,
-    agencyId
-  };
+async function syncAgencyCollectiveChain(sessionId, agencyId) {
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const ref = id => sessionRef.collection("agencyMissions").doc(`${id}-${agencyId}`);
+  const terminal = status => ["COMPLETE", "FAILED"].includes(clean(status).toUpperCase());
+  const transition = await db.runTransaction(async tx => {
+    if (!await collectiveSessionInTransaction(tx, sessionRef)) return { ignored: true };
+    const [m10Snap, m15Snap] = await Promise.all([tx.get(ref("M10")), tx.get(ref("M15"))]);
+    if (!m10Snap.exists || !m15Snap.exists) return { ignored: true };
+    const m10 = m10Snap.data(), m15 = m15Snap.data();
+    if (terminal(m10.status) && m15.status === "LOCKED") {
+      const now = Timestamp.now();
+      tx.update(ref("M15"), {
+        missionId: "M15", agencyId, status: "AVAILABLE",
+        durationMinutes: Number(MISSION.M15.durationMinutes || 7),
+        requiredScans: Number(MISSION.M15.requiredScans || 3),
+        progressValue: "0/3", startedAt: null, startedGameElapsedMs: null,
+        pointsAwarded: 0, activatedAt: now, updatedAt: now
+      });
+    }
+    return { activateFlash: terminal(m15.status) };
+  });
+  if (transition.ignored) return { ok: true, agencyId, ignored: true };
+  if (transition.activateFlash) await activateFlashTransmissionForAgency(sessionId, agencyId);
+  // Re-read both ends of the final gate. A late event must never overwrite a
+  // successful Checkmate committed after the first part of this function.
+  await db.runTransaction(async tx => {
+    if (!await collectiveSessionInTransaction(tx, sessionRef)) return;
+    const [m11Snap, m12Snap] = await Promise.all([tx.get(ref("M11")), tx.get(ref("M12"))]);
+    if (!m11Snap.exists || !m12Snap.exists) return;
+    const m11 = m11Snap.data(), m12 = m12Snap.data();
+    if (!terminal(m11.status) || !["LOCKED", "AVAILABLE"].includes(m12.status)) return;
+    const now = Timestamp.now();
+    tx.update(ref("M12"), {
+      missionId: "M12", agencyId, status: "ACTIVE",
+      progressValue: m12.progressValue || "0/4", startedAt: m12.startedAt || now,
+      pointsAwarded: Number(m12.pointsAwarded || 0), updatedAt: now
+    });
+  });
+  return { ok: true, agencyId };
 }
 
 
@@ -9770,3 +9561,6 @@ exports.syncCheckmateLettersOnSession = onDocumentWritten({
       (before?.status === after.status && before?.registrationRevision === after.registrationRevision)) return;
   await Promise.all(AGENCY_ORDER.map(agencyId => checkmateLetters.syncLetters(event.params.sessionId, agencyId)));
 });
+
+// Server-bound agency grant. Security Rules also verify live ownership.
+exports.prepareAgencyMissionAccess = onCall(require("./lib/agency-access").createAgencyAccess({ db, Timestamp, HttpsError }));

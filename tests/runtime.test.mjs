@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { registerCollectiveSafetyCases } from './collective-safety-cases.mjs';
 import { registerCheckmateLetterCases } from './checkmate-letter-cases.mjs';
 import { registerCollectedInfoCases } from './collected-info-cases.mjs';
 import assert from 'node:assert/strict';
@@ -110,7 +111,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
-      if(['./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/contact-mission-awards','./lib/infiltration-award','./lib/checkmate-letters','./lib/collected-info','./lib/course-express-destinations'].includes(name))return requireBackend(name);
+      if(['./lib/agency-access','./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/contact-mission-awards','./lib/infiltration-award','./lib/checkmate-letters','./lib/collected-info','./lib/course-express-destinations'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
       if(name==='firebase-functions/v2/https')return {onCall:register,HttpsError:TestHttpsError};
@@ -119,7 +120,7 @@ function load(initial={}) {
     }
   });
   vm.runInContext(source,context,{filename:'functions/index.js',timeout:3000});
-  const h=vm.runInContext('({MISSION,PERSONAL_MISSION_IDS,AGENCY_MISSION_IDS,normalizeToken,canonicalAgentCode,agentCodeAliases,normalizeAnswer,normalizeFinalTime,distributionFor,normalizePlayerMissions,withMissionCompletion,withPersonalMissionExit,personalSequenceIdsForPlayer,gameElapsedMs,publicMissionMeta,buildBalancedMissionRoutes08_,syncFullCellForAgency,processFlashScan,activateFlashTransmissionForAgency,requireAuth,requireOrganizer,findSessionPlayerByCode,completePersonalMission,syncFlashDepartureDependencies,syncContactDepartureDependencies,syncIntelAvailability})',context);
+  const h=vm.runInContext('({MISSION,PERSONAL_MISSION_IDS,AGENCY_MISSION_IDS,normalizeToken,canonicalAgentCode,agentCodeAliases,normalizeAnswer,normalizeFinalTime,distributionFor,normalizePlayerMissions,withMissionCompletion,withPersonalMissionExit,personalSequenceIdsForPlayer,gameElapsedMs,publicMissionMeta,buildBalancedMissionRoutes08_,syncFullCellForAgency,syncRendezvousGate09,syncAgencyCollectiveChain,processFlashScan,activateFlashTransmissionForAgency,requireAuth,requireOrganizer,findSessionPlayerByCode,completePersonalMission,syncFlashDepartureDependencies,syncContactDepartureDependencies,syncIntelAvailability})',context);
   function stub(name,fn){context.__replacement=fn;vm.runInContext(name+' = __replacement;',context);delete context.__replacement;}
   stub('logEvent',async()=>{});
   stub('fanoutNotification',async()=>{});
@@ -186,10 +187,10 @@ test('M11 exchanges form a complete cycle; secrets remain outside agencyMissions
 // Known gaps: explicit TODOs, not claimed as passing tests or completed fixes.
 // Explicit Full Cell absent-slot coverage now executes in full-cell-cases.mjs.
 // Legacy sessions intentionally keep the old behavior; they are not migrated.
-test.todo('late arrivals must not reopen completed collective missions');
+// Executed coverage: collective-safety-cases.mjs and tests/emulator/*.test.mjs.
 // Lot 07: selected-mission routing is covered by executable handler tests.
-test.todo('simultaneous M11 activations must not replace an already-created code exchange');
-test.todo('Firestore emulator tests: opponents cannot read agency recognition protocols or private roster');
+// Executed coverage: collective-safety-cases.mjs and tests/emulator/*.test.mjs.
+// Executed coverage: collective-safety-cases.mjs and tests/emulator/*.test.mjs.
 
 registerRegistrationCases({ test, assert, load, plain });
 
@@ -232,3 +233,5 @@ registerCourseDestinationCases({ test, assert, load, plain });
 registerCollectedInfoCases({ test, assert, load, plain });
 
 registerCheckmateLetterCases({ test, assert, load, plain });
+
+registerCollectiveSafetyCases({ test, assert, load, plain });

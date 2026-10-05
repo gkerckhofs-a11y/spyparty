@@ -4149,14 +4149,18 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (box) box.innerHTML = scoresHtml(currentScores, currentPlayer.agencyId);
   }));
 
-  playerUnsubs.push(watch(sessionRef.collection("agencyMissions").where("agencyId", "==", initialPlayer.agencyId), snap => {
-    currentAgencyMissions = {};
-    snap.forEach(doc => {
-      const row = doc.data();
-      currentAgencyMissions[row.missionId] = row;
-    });
-    renderMissionBoard();
-  }));
+  const agencyAccess = SpyAgencyAccess.connect({
+    call,
+    getContext: () => ({ uid: terminalClosed || superseded ? null : auth.currentUser?.uid,
+      sessionId: currentPlayerSessionId, playerId: currentPlayerId, agencyId: currentPlayer?.agencyId }),
+    subscribe: agencyId => watch(sessionRef.collection("agencyMissions").where("agencyId", "==", agencyId), snap => {
+      currentAgencyMissions = {};
+      snap.forEach(doc => { const row = doc.data(); currentAgencyMissions[row.missionId] = row; });
+      renderMissionBoard();
+    }),
+    onError: message => missionMessage(message, "error")
+  });
+  playerUnsubs.push(() => agencyAccess.dispose());
 
   playerUnsubs.push(watch(playerRef.collection("notifications"), snap => {
     const previousIds = new Set(currentNotifications.map(row => row.id));
