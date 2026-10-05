@@ -1,30 +1,52 @@
-name: Gameplay V2 inspection (no deployment)
+name: Gameplay V2 integration (no deployment)
 on:
   push:
     branches: [feature/gameplay-v2-release]
 permissions:
   contents: read
 jobs:
-  inspect:
+  integrate-once:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/gameplay-v2-release' &&
+      github.event.head_commit.message == 'build: integrate the three gameplay improvements as one verified package'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false}
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with: {node-version: '22', package-manager-cache: false}
-      - name: Read integration boundaries only
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Integrate source edits for new sessions only
         run: |
-          node - <<'NODE'
-          const fs=require('node:fs');
-          for(const [file,patterns] of Object.entries({
-            'functions/index.js':['exports.claimAgent =','syncCheckmate','exports.onPlayer','onDocumentWritten','function publicAppConfig','exports.startSession','function syncAgencyCollectiveChain'],
-            'public/app.js':['function renderIntel','function renderMissions','function agencyOperationCard','function renderPlayerTerminal','submit-checkmate','collection("agencies")','collection("agencyMissions")','function renderRules','missionId === "M12"'],
-            'functions/lib/registration-dossier.js':['function buildFreshDossier'],
-            'functions/lib/session-creation.js':['function modern','async commit'],
-            'public/session-creation.js':['const data =','const info =']
-          })){
-            const s=fs.readFileSync(file,'utf8'),lines=s.split('\n');console.log('\nFILE',file);
-            for(const term of patterns){const indices=lines.flatMap((l,i)=>l.includes(term)?[i]:[]);for(const i of indices.slice(0,6)){console.log('\nMATCH',term,'LINE',i+1);console.log(lines.slice(Math.max(0,i-4),i+60).map((l,j)=>(Math.max(0,i-4)+j+1)+': '+l).join('\n'));}}
-          }
-          NODE
+          node --check tools/integrate-gameplay-v2.mjs
+          node tools/integrate-gameplay-v2.mjs
+          node --check functions/index.js
+          node --check functions/lib/gameplay-v2.js
+          node --check functions/lib/registration.js
+          node --check functions/lib/session-creation.js
+          node --check functions/lib/course-express-award.js
+          node --check public/app.js
+          node --check public/gameplay-v2.js
+          node --check public/session-creation.js
+          git diff --check
+          git diff --exit-code -- firebase.json .firebaserc data
+      - name: Test the three new gameplay paths and existing regressions
+        run: |
+          node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/gameplay-v2-ui.test.mjs > /tmp/gameplay-v2-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/gameplay-v2-tests.log; tail -12 /tmp/gameplay-v2-tests.log; exit 1; }
+          grep -E '^# Subtest: Gameplay V2|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/gameplay-v2-tests.log
+      - name: Save tested integration only on the feature branch
+        run: |
+          git config user.name "Spy Party integration tests"
+          git config user.email "integration@example.invalid"
+          git rm tools/integrate-gameplay-v2.mjs
+          git add functions/index.js functions/lib/registration.js functions/lib/session-creation.js functions/lib/course-express-award.js public/app.js public/session-creation.js public/index.html firestore.rules tests/runtime.test.mjs
+          git commit -m "feat(gameplay): integrate assigned race, collected protocols and letter Checkmate"
+          git push origin HEAD:refs/heads/feature/gameplay-v2-release
+          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
