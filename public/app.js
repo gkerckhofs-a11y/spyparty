@@ -3064,6 +3064,12 @@ function renderOrganizerDashboard() {
     getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
   });
   organizerUnsubs.push(() => qrOrganizer?.dispose());
+  const scoreAudit = SpyScoreAudit.mount({
+    host: document.getElementById("cards").parentElement.parentElement,
+    call, getSessionId: () => currentOrgSessionId,
+    getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
+  });
+  organizerUnsubs.push(() => scoreAudit?.dispose());
 
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();
@@ -3164,6 +3170,7 @@ function renderOrganizerDashboard() {
       currentOrgSessionId = null;
       sessionCreationPanel?.observeRuntime(null);
       departureOrganizer?.contextChanged();
+      scoreAudit?.contextChanged();
       document.getElementById("sessionBadges").innerHTML = `<span class="badge">Aucune session</span>`;
       return;
     }
@@ -3185,6 +3192,7 @@ function renderOrganizerDashboard() {
     document.getElementById("sessionState").innerHTML = `${distributionHtml(runtime.distribution)}<p class="muted">Session : <strong>${esc(runtime.sessionId)}</strong></p><p><strong>État : ${esc(statusLabel(status))}</strong></p>`;
     attachOrganizerSession(runtime.sessionId);
     departureOrganizer?.contextChanged();
+    scoreAudit?.contextChanged();
   });
 
   organizerUnsubs.push(runtimeUnsub);
