@@ -1,0 +1,30 @@
+name: Gameplay V2 inspection (no deployment)
+on:
+  push:
+    branches: [feature/gameplay-v2-release]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with: {node-version: '22', package-manager-cache: false}
+      - name: Read integration boundaries only
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          for(const [file,patterns] of Object.entries({
+            'functions/index.js':['exports.claimAgent =','syncCheckmate','exports.onPlayer','onDocumentWritten','function publicAppConfig','exports.startSession','function syncAgencyCollectiveChain'],
+            'public/app.js':['function renderIntel','function renderMissions','function agencyOperationCard','function renderPlayerTerminal','submit-checkmate','collection("agencies")','collection("agencyMissions")','function renderRules','missionId === "M12"'],
+            'functions/lib/registration-dossier.js':['function buildFreshDossier'],
+            'functions/lib/session-creation.js':['function modern','async commit'],
+            'public/session-creation.js':['const data =','const info =']
+          })){
+            const s=fs.readFileSync(file,'utf8'),lines=s.split('\n');console.log('\nFILE',file);
+            for(const term of patterns){const indices=lines.flatMap((l,i)=>l.includes(term)?[i]:[]);for(const i of indices.slice(0,6)){console.log('\nMATCH',term,'LINE',i+1);console.log(lines.slice(Math.max(0,i-4),i+60).map((l,j)=>(Math.max(0,i-4)+j+1)+': '+l).join('\n'));}}
+          }
+          NODE
