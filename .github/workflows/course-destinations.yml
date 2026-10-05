@@ -1,44 +1,28 @@
-name: Assigned Course Express integration (no deployment)
+name: Assigned Course Express and regressions (no deployment)
 on:
   push:
     branches: [feature/course-express-assigned-pair]
+  pull_request:
+    branches: [feature/infiltration-score-consistency, main]
 permissions:
   contents: read
+concurrency:
+  group: course-destinations-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  integrate-once:
-    if: >-
-      github.ref == 'refs/heads/feature/course-express-assigned-pair' &&
-      github.event.head_commit.message == 'build: verify assigned Course Express after integration quoting fix'
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feature/course-express-assigned-pair
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Integrate exact source changes without Firebase access
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
+      - name: Check actual assigned destination code
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node - <<'NODE'
-          const fs=require('node:fs');
-          const file='tools/integrate-course-destinations.mjs';
-          const text=fs.readFileSync(file,'utf8');
-          const wrong=String.fromCharCode(92,92,36,123),right=String.fromCharCode(92,36,123);
-          const parts=text.split(wrong);
-          if(parts.length!==7)throw new Error('Unexpected integration interpolation count');
-          fs.writeFileSync(file,parts.join(right));
-          console.log('Integration template quoting corrected (six nested interpolations).');
-          NODE
-          node --check tools/integrate-course-destinations.mjs
-          node tools/integrate-course-destinations.mjs
           node --check functions/index.js
           node --check functions/lib/course-express-destinations.js
           node --check functions/lib/course-express-award.js
@@ -46,19 +30,7 @@ jobs:
           node --check public/app.js
           node --check public/course-express-destinations.js
           node --check public/session-creation.js
-          git diff --check
-          git diff --exit-code -- firestore.rules firebase.json .firebaserc data public/vendor public/styles.css functions/lib/scoring.js functions/lib/participation.js functions/lib/infiltration-award.js
-      - name: Run grouped destination checks and prior regressions with local doubles
+      - name: Test the real handlers and UI with local Firebase and browser doubles
         run: |
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/score-audit-ui.test.mjs tests/course-destinations-ui.test.mjs > /tmp/course-pair-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/course-pair-tests.log; tail -12 /tmp/course-pair-tests.log; exit 1; }
           grep -E '^# Subtest: Assigned Course|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/course-pair-tests.log
-      - name: Save verified integration and remove the one-time script
-        run: |
-          git config user.name "Spy Party integration tests"
-          git config user.email "integration@example.invalid"
-          git rm -f tools/integrate-course-destinations.mjs
-          git add functions/index.js functions/lib/course-express-award.js functions/lib/session-creation.js public/app.js public/index.html public/session-creation.js tests/runtime.test.mjs tests/course-destinations-cases.mjs tests/session-creation-ui.test.mjs docs/LOTS_IMPLEMENTATION.md docs/AUDIT_2026-10-03.md
-          git diff --cached --stat
-          git commit -m "feat(m13): integrate verified fixed random destinations and named player guidance"
-          git push origin HEAD:refs/heads/feature/course-express-assigned-pair
-          echo "TESTED_INTEGRATION_COMMIT=$(git rev-parse HEAD)"
