@@ -565,3 +565,8 @@ Références primaires consultées le 5 octobre 2026 : Firebase Transactions and
 Aucun déploiement, migration, appel Firebase réel, donnée réelle modifiée, règle Firestore élargie ou fusion dans main. **M04 reste sans prorata.** Toutes les autres missions personnelles existantes ont maintenant leur gain raccordé, mais l’application entière n’est pas finalisée : bonus collectifs et chaîne M11, permissions inter-agences, reprise des paires annulées, cas M01 isolé, indices finaux et recette transversale restent à vérifier. Les anciennes sessions ne sont pas converties.
 
 Prochain bloc : contrôle transversal des parcours et de la chaîne collective, avec revue des droits et des points de reprise réellement ouverts ; ne pas repartir sur une série de réécritures de chaque mission. Conserver les reçus existants et l’exception M04. Une incohérence signalée dans les totaux ne donne pas l’autorisation de réparer des scores réels automatiquement.
+
+
+## Priorité nouvelle — évolutions de missions du 5 octobre 2026
+
+Voir docs/MISSION_EVOLUTIONS_2026-10-05.md : phase 1 Info collectée dans cette branche ; phase 2 Course Express à deux lieux assignés ; phase 3 remplacement de Checkmate par mot de passe à lettres distribuées en fin de parcours. La nouvelle demande remplace la recette prévue de l’ancien final. Ne pas refaire les gains. M04 reste sans prorata. Phase 1 opt-in, pénalité et tolérance choisies dans le panneau avant la partie, restriction du master agencies pour ne pas exposer les phrases adverses ; aucune partie réelle modifiée.

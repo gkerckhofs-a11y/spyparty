@@ -149,6 +149,7 @@ function applyMissionMeta(meta) {
 
 let activeAgentToken = "";
 let currentPlayer = null;
+let collectedInfoPlayer = null;
 let currentSession = null;
 let currentPlayerSessionId = "";
 let currentPlayerId = "";
@@ -217,6 +218,7 @@ function renderLoading(text = "Initialisation du terminal…") {
 }
 
 function stopPlayerListeners() {
+  if (typeof collectedInfoPlayer !== "undefined") { collectedInfoPlayer?.dispose(); collectedInfoPlayer = null; }
   playerUnsubs.forEach(fn => {
     try { fn(); } catch (_) {}
   });
@@ -1777,6 +1779,7 @@ function renderIntel() {
             pour le moment.
           </p>
         `;
+  refreshCollectedInfoPlayer();
 }
 
 function renderProtocol() {
@@ -3070,6 +3073,11 @@ function renderOrganizerDashboard() {
     getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
   });
   organizerUnsubs.push(() => scoreAudit?.dispose());
+  const collectedInfoOrganizer = SpyCollectedInfo.mountOrganizer({
+    host: document.getElementById("cards").parentElement.parentElement, call,
+    getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentOrgSessionId })
+  });
+  organizerUnsubs.push(() => collectedInfoOrganizer?.dispose());
 
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();
@@ -3171,6 +3179,7 @@ function renderOrganizerDashboard() {
       sessionCreationPanel?.observeRuntime(null);
       departureOrganizer?.contextChanged();
       scoreAudit?.contextChanged();
+      collectedInfoOrganizer?.contextChanged();
       document.getElementById("sessionBadges").innerHTML = `<span class="badge">Aucune session</span>`;
       return;
     }
@@ -3193,6 +3202,7 @@ function renderOrganizerDashboard() {
     attachOrganizerSession(runtime.sessionId);
     departureOrganizer?.contextChanged();
     scoreAudit?.contextChanged();
+      collectedInfoOrganizer?.contextChanged();
   });
 
   organizerUnsubs.push(runtimeUnsub);
@@ -4107,6 +4117,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (!snap.exists) return;
     currentSession = snap.data();
     departureControls?.refresh();
+    refreshCollectedInfoPlayer();
 
     if (
       String(currentSession.status || "").toUpperCase() === "FINISHED"
@@ -4783,3 +4794,18 @@ window.addEventListener("load", () => {
   }, 350);
 });
 // === BUILD 0.8 DIRECT QR + ROUTE UI END ===
+
+
+function refreshCollectedInfoPlayer() {
+  const host = document.getElementById("acquiredIntel")?.parentElement;
+  if (!host || !currentPlayer) return;
+  if (collectedInfoPlayer && !document.getElementById("collectedInfoPlayer")) {
+    collectedInfoPlayer.dispose(); collectedInfoPlayer = null;
+  }
+  if (!collectedInfoPlayer) collectedInfoPlayer = SpyCollectedInfo.mountPlayer({
+    host, call, getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentPlayerSessionId,
+      playerId: currentPlayerId, agencyId: currentPlayer?.agencyId, participation: currentPlayer?.participation?.status,
+      status: currentSession?.status, config: currentSession?.collectedInfo })
+  });
+  collectedInfoPlayer?.refresh();
+}

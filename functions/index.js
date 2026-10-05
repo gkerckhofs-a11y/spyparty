@@ -9708,3 +9708,12 @@ function infiltrationResponse(result) {
   if (result.nextMissionPending) message += " Gain et renseignement enregistrés ; le suivi de la mission suivante reste à vérifier.";
   return { ok: true, ...result, message, nextMissionPending: !!result.nextMissionPending };
 }
+
+
+// Requested gameplay phase 1. Configured explicitly before a new test session.
+const collectedInfo = require("./lib/collected-info").createCollectedInfo({
+  db, Timestamp, HttpsError, nowMs: () => Date.now()
+});
+exports.getCollectedInfoConfig = onCall(collectedInfo.getConfig);
+exports.configureCollectedInfo = onCall(collectedInfo.configure);
+exports.submitCollectedInfo = onCall(collectedInfo.submit);
