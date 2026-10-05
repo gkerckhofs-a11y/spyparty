@@ -7,12 +7,12 @@
     const el = (tag, text) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n; };
     const card = el("details"); card.id = "scoreAudit"; card.className = "card";
     card.append(el("summary", "Contrôle des totaux d'agence"),
-      el("p", "Vérifie : total = contributions personnelles + bonus et transferts nets. Les points individuels ne sont pas additionnés directement : les contributions peuvent être pondérées. Aucun score n'est corrigé ici."));
+      el("p", "Vérifie : total = contributions personnelles + bonus, transferts et pénalités nets. Les points individuels ne sont pas additionnés directement : les contributions peuvent être pondérées. Aucun score n'est corrigé ici."));
     const button = el("button", "VÉRIFIER LES TOTAUX"); button.id = "scoreAuditCheck"; button.type = "button"; button.className = "button";
     const status = el("p", "Contrôle à la demande, sans modification de la partie."); status.id = "scoreAuditStatus";
     status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     const content = el("div"); content.id = "scoreAuditContent"; content.style.overflowX = "auto";
-    card.append(button, status, content, el("p", "Un solde de bonus négatif peut être normal après un vol de points. Ce contrôle arithmétique ne certifie pas que toutes les récompenses ont été gagnées légitimement."));
+    card.append(button, status, content, el("p", "Un solde de bonus négatif peut être normal après un vol ou une pénalité. Ce contrôle arithmétique ne certifie pas que toutes les récompenses ont été gagnées légitimement."));
     host.appendChild(card);
     let disposed = false, pending = false, revision = 0, shownSession = null;
     function alive() {
@@ -40,7 +40,7 @@
             data.rows.length !== 4 || typeof data.allConsistent !== "boolean" ||
             data.rows.some((row, i) => row.agencyId !== ["SIS", "CIA", "KGB", "SDECE"][i] || typeof row.consistent !== "boolean")) throw new Error("Invalid report");
         const table = el("table"), head = el("tr");
-        for (const text of ["Agence", "Total", "Contributions personnelles", "Bonus / transferts nets", "Écart", "Contrôle"]) head.appendChild(el("th", text));
+        for (const text of ["Agence", "Total", "Contributions personnelles", "Bonus / transferts / pénalités nets", "Écart", "Contrôle"]) head.appendChild(el("th", text));
         const thead = el("thead"); thead.appendChild(head); table.appendChild(thead); const body = el("tbody");
         for (const row of data.rows) {
           const tr = el("tr");

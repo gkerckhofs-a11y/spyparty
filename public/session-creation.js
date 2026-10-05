@@ -16,10 +16,14 @@
     const qr = field("newSessionQrSet", "Jeu de QR installé pour cette nouvelle partie", "select");
     const ack = field("newSessionTestAck", "Je prépare une session de test, pas un événement avant la recette complète."); ack.type = "checkbox"; ack.className = "";
     const paper = field("newSessionQrAck", "J'ai vérifié que les QR imprimés correspondent au jeu choisi."); paper.type = "checkbox"; paper.className = "";
+    const letters = field("newSessionCheckmateLetters", "Activer le nouveau Checkmate par lettres (remplace les quatre anciennes réponses)."); letters.type = "checkbox"; letters.className = ""; letters.checked = false;
+    const letterPolicy = field("newSessionLetterPolicy", "Condition de remise de la lettre", "select");
+    for (const [value, label] of [["", "Choisir explicitement…"], ["TREATED", "Parcours traité : échecs et abandons admis, Family Reunion réussie"], ["SUCCESS_ONLY", "Toutes les missions réussies — un échec peut bloquer le final"]]) { const option = el("option", label); option.value = value; letterPolicy.appendChild(option); }
+    letterPolicy.value = "";
     const info = el("p", "Course Express en mode de test : deux destinations précises attribuées aléatoirement par agent, dans un ordre libre. Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
-    const status = el("p"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
+    const status = el("p", "Vérification automatique de la partie en cours…"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
-    const all = [refresh, mode, capacity, qr, ack, paper, createButton];
+    const all = [refresh, mode, capacity, qr, ack, paper, createButton, letters, letterPolicy];
     function alive() {
       const current = getIdentity();
       if (disposed) return false;
@@ -33,6 +37,8 @@
     function controls() {
       if (disposed) { all.forEach(n => { n.disabled = true; }); return; }
       const experimental = mode.value !== "LEGACY", secure = mode.value === "SECURE";
+      letters.parentElement.hidden = !experimental; letterPolicy.parentElement.hidden = !experimental || !letters.checked;
+      letters.disabled = letterPolicy.disabled = busy || !!pending || !options || !options.current.canCreate;
       capacity.parentElement.hidden = !experimental; ack.parentElement.hidden = !experimental;
       qr.parentElement.hidden = !secure; paper.parentElement.hidden = !secure;
       refresh.disabled = busy || !!pending;
@@ -47,11 +53,13 @@
     }
     function changed() { if (!alive() || pending) return; ack.checked = false; paper.checked = false; controls(); }
     mode.onchange = changed;
+    letters.onchange = letterPolicy.onchange = changed;
     qr.onchange = () => { paper.checked = false; controls(); };
     ack.onchange = paper.onchange = capacity.oninput = controls;
     refresh.onclick = async () => {
       if (!alive() || refresh.disabled) return;
       const ticket = ++generation; busy = true; options = null; completed = false; ack.checked = paper.checked = false; qrOptions(); controls();
+      status.textContent = "Vérification de la partie en cours et des modes disponibles…";
       try {
         const response = await call("getNewSessionOptions")({});
         if (!alive() || ticket !== generation) return;
@@ -75,6 +83,7 @@
             (mode.value !== "LEGACY" && (!Number.isSafeInteger(max) || max < playerCount || max > options.maxPlayers))) {
           status.textContent = "Vérifiez l'effectif prévu et la capacité : la capacité doit couvrir l'effectif prévu et rester dans les limites du serveur."; return;
         }
+        if (mode.value !== "LEGACY" && letters.checked && !["TREATED", "SUCCESS_ONLY"].includes(letterPolicy.value)) { status.textContent = "Choisissez la condition de remise des lettres Checkmate."; return; }
         const label = mode.value === "LEGACY" ? "QR historiques" : mode.value === "EXPLICIT" ? "QR historiques — test" : `jeu sécurisé ${qr.value}`;
         if (!root.confirm(`Créer une NOUVELLE partie dans ${identity.projectId} ?\n\n${playerCount} joueurs prévus · ${MODES[mode.value]} · ${label}.\nLa nouvelle partie sera PRÊTE, pas démarrée. Aucun mode d'une ancienne partie ne sera modifié.`)) return;
         if (!alive()) return;
@@ -86,6 +95,7 @@
             expectedSessionId: options.current.sessionId, confirm: true, experimentalAcknowledged: mode.value !== "LEGACY" && ack.checked }) };
         if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max, courseExpressMode: "ASSIGNED_PAIR_V1" });
         if (mode.value === "SECURE") Object.assign(data, { locationQrMode: "OPAQUE_V1", locationQrSetId: qr.value });
+        if (mode.value !== "LEGACY" && letters.checked) data.checkmateLetters = Object.freeze({ version: 1, completionPolicy: letterPolicy.value });
         pending = Object.freeze(data);
       }
       const request = pending; busy = true; controls();
@@ -95,7 +105,8 @@
         const result = response.data;
         if (!result?.ok || typeof result.sessionId !== "string" || result.creation?.mode !== request.newSessionRequest.mode ||
             result.creation.locationQrSetId !== (request.locationQrSetId || null) || result.playerCount !== request.playerCount ||
-            (request.courseExpressMode !== undefined && result.creation.courseExpressMode !== request.courseExpressMode)) throw new Error("Unconfirmed creation");
+            (request.courseExpressMode !== undefined && result.creation.courseExpressMode !== request.courseExpressMode) ||
+            (request.checkmateLetters && JSON.stringify(result.creation.checkmateLetters) !== JSON.stringify(request.checkmateLetters))) throw new Error("Unconfirmed creation");
         pending = null; completed = true;
         status.textContent = `Création ${result.alreadyCreated ? "déjà enregistrée et retrouvée" : "confirmée"} : ${result.sessionId} · ${MODES[result.creation.mode]}${result.creation.locationQrSetId ? " · jeu " + result.creation.locationQrSetId : ""}. Aucun top départ envoyé par ce formulaire.`;
         Promise.resolve(onCreated(result)).catch(() => {});
@@ -110,13 +121,27 @@
       if (!alive() || pending || !options) return;
       const sid = runtime?.sessionId || null, state = sid ? runtime.status : "NONE";
       if (sid !== options.current.sessionId || state !== options.current.status) {
+        // Only an observed end of the blocking game schedules another read.
+        // No stop/create/start is ever sent automatically.
+        const ended = !completed && options.current.canCreate === false &&
+          sid === options.current.sessionId && state === "FINISHED";
         generation++; busy = false; options = null; ack.checked = paper.checked = false;
         if (!completed) status.textContent = "L'état de la session a changé. Actualisez les options avant de créer une partie.";
         controls();
+        if (ended) scheduleOptionsRead();
       }
     }
     function dispose() { disposed = true; generation++; options = pending = null; all.forEach(n => { n.disabled = true; }); }
+    function scheduleOptionsRead() {
+      const ticket = generation;
+      // Defer until mounting is finished. An immediate manual check wins and
+      // invalidates this scheduled read, so initialization cannot duplicate it.
+      Promise.resolve().then(() => {
+        if (alive() && ticket === generation && !options && !pending && !busy && !completed) return refresh.onclick();
+      });
+    }
     qrOptions(); controls();
+    scheduleOptionsRead();
     return Object.freeze({ observeRuntime, dispose });
   }
   root.SpySessionCreation = Object.freeze({ mount });

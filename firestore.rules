@@ -22,6 +22,18 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/sessions/$(sessionId)/players/$(playerId)).data.uid == request.auth.uid;
     }
 
+    function agencyMember(sessionId, agencyId) {
+      let access = get(/databases/$(database)/documents/sessions/$(sessionId)/agencyAccess/$(request.auth.uid)).data;
+      let player = get(/databases/$(database)/documents/sessions/$(sessionId)/players/$(access.playerId)).data;
+      let session = get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+      return access.version == 1 && access.agencyId == agencyId
+        && player.uid == request.auth.uid && player.agencyId == agencyId
+        && (!("participationMode" in session)
+            || (session.participationMode == "EXPLICIT_V1"
+                && session.participationSchemaVersion == 1
+                && player.participation.status == "ACTIVE"));
+    }
+
     // MASTER : les tokens, réponses et renseignements de départ restent privés.
     match /agents/{docId} {
       allow read, write: if organizer();
@@ -39,9 +51,10 @@ service cloud.firestore {
       allow read, write: if organizer();
     }
 
+    // Protocols live in these master documents. Players receive only their
+    // own session snapshot; the client never reads the agencies collection.
     match /agencies/{docId} {
-      allow read: if signedIn();
-      allow write: if organizer();
+      allow read, write: if organizer();
     }
 
     match /locations/{docId} {
@@ -93,7 +106,7 @@ service cloud.firestore {
       }
 
       match /agencyMissions/{docId} {
-        allow read: if signedIn();
+        allow read: if organizer() || (signedIn() && agencyMember(sessionId, resource.data.agencyId));
         allow write: if false;
       }
 

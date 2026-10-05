@@ -74,6 +74,11 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
         (meta.mode !== "LEGACY" && meta.experimentalAcknowledged !== true)) fail("invalid-argument", "Mode ou confirmation de test invalide.");
     if (!Number.isSafeInteger(data.playerCount) || !Number.isSafeInteger(data.randomMissionCount) || data.randomMissionCount < 0 || data.randomMissionCount > 10) fail("invalid-argument", "Paramètres de nouvelle partie invalides.");
     const own = name => Object.hasOwn(data, name);
+    if (own("checkmateLetters")) {
+      if (meta.mode === "LEGACY") fail("invalid-argument", "Checkmate par lettres exige une nouvelle session explicite.");
+      try { require("./checkmate-letters").settings(data.checkmateLetters); }
+      catch (_) { fail("invalid-argument", "Règle de clôture Checkmate invalide."); }
+    }
     if (own("courseExpressMode") && (meta.mode === "LEGACY" || data.courseExpressMode !== "ASSIGNED_PAIR_V1")) fail("invalid-argument", "Mode Course Express invalide pour cette nouvelle partie.");
     if (meta.mode === "LEGACY") {
       if (["participationMode", "participantCapacity", "locationQrMode", "locationQrSetId"].some(own)) fail("invalid-argument", "Le mode historique ne doit pas contenir de paramètres du mode de test.");
@@ -83,7 +88,7 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
         if (data.locationQrMode !== "OPAQUE_V1" || !id(data.locationQrSetId) || data.locationQrSetId.length > 64) fail("invalid-argument", "Choisissez un jeu de QR sécurisé installé.");
       } else if (own("locationQrMode") || own("locationQrSetId")) fail("invalid-argument", "Ce mode conserve les QR historiques ; aucun jeu sécurisé ne doit être transmis.");
     }
-    const fingerprint = hash({ mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
+    const fingerprint = hash({ ...(own("checkmateLetters") ? { checkmateLetters: data.checkmateLetters } : {}), mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
       playerCount: data.playerCount, randomMissionCount: data.randomMissionCount,
       participantCapacity: data.participantCapacity ?? null, participationMode: data.participationMode ?? null,
       locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null,
@@ -142,6 +147,7 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
           }
           if (!paths.has(sessionRef.path) || !paths.has(runtimeRef.path)) fail("internal", "Plan de création incomplet.");
           const output = context.meta ? { ...result, alreadyCreated: false, creation: {
+            ...(request.data.checkmateLetters !== undefined ? { checkmateLetters: request.data.checkmateLetters } : {}),
             mode: context.meta.mode, locationQrSetId: request.data.locationQrSetId || null,
             ...(request.data.courseExpressMode !== undefined ? { courseExpressMode: request.data.courseExpressMode } : {})
           } } : result;

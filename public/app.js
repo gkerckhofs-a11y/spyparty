@@ -149,6 +149,7 @@ function applyMissionMeta(meta) {
 
 let activeAgentToken = "";
 let currentPlayer = null;
+let collectedInfoPlayer = null;
 let currentSession = null;
 let currentPlayerSessionId = "";
 let currentPlayerId = "";
@@ -217,6 +218,7 @@ function renderLoading(text = "Initialisation du terminal…") {
 }
 
 function stopPlayerListeners() {
+  if (typeof collectedInfoPlayer !== "undefined") { collectedInfoPlayer?.dispose(); collectedInfoPlayer = null; }
   playerUnsubs.forEach(fn => {
     try { fn(); } catch (_) {}
   });
@@ -1295,6 +1297,7 @@ function agencyOperationHtml() {
       }
     `;
   } else if (missionId === "M12") {
+    if (currentSession?.checkmateLetters?.version === 1) return "";
     action = `
       <div class="checkmate-grid">
         <input class="input compact-input" id="check-target" placeholder="IDENTITÉ DE LA CIBLE">
@@ -1779,6 +1782,7 @@ function renderIntel() {
             pour le moment.
           </p>
         `;
+  refreshCollectedInfoPlayer();
 }
 
 function renderProtocol() {
@@ -1815,7 +1819,12 @@ function updateNotificationBadge() {
     badge.hidden = count <= 0;
   }
   const bell = document.getElementById("notificationBell");
-  if (bell) bell.classList.toggle("has-notifications", count > 0);
+  if (bell) {
+    bell.classList.toggle("has-notifications", count > 0);
+    bell.setAttribute("aria-label", count > 0
+      ? `Notifications : ${genericUnread} message(s) non lu(s), ${pendingRequests} demande(s) à confirmer`
+      : "Notifications : aucun message non lu ni demande en attente");
+  }
 }
 
 function showNotificationToast(row) {
@@ -1834,8 +1843,7 @@ function showNotificationToast(row) {
   toast.innerHTML = `<strong>${esc(row.title || "TRANSMISSION")}</strong><span>${esc(row.message || "")}</span>`;
   toast.hidden = false;
   toast.onclick = () => {
-    switchTab("alerts");
-    markNotificationsRead();
+    openPlayerNotifications();
     toast.hidden = true;
   };
   clearTimeout(showNotificationToast.timer);
@@ -1929,7 +1937,27 @@ function switchTab(tab) {
   });
   document.querySelectorAll(".bottom-nav button").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.tab === tab);
+    btn.setAttribute?.("aria-pressed", String(btn.dataset.tab === tab));
   });
+}
+
+function openPlayerNotifications() {
+  switchTab("alerts");
+  const title = document.getElementById("notificationsTitle");
+  title?.scrollIntoView?.({ block: "start" });
+  title?.focus?.({ preventScroll: true });
+  // Mark only on an intentional opening; pending contact requests stay actionable.
+  // No delayed callback can accidentally act on a replacement terminal.
+  markNotificationsRead();
+}
+
+function openCollectedInfoForm() {
+  switchTab("missions");
+  refreshCollectedInfoPlayer();
+  document.getElementById("collectedInfoPlayer")?.scrollIntoView?.({ block: "start" });
+  const input = document.getElementById("collectedInfoPhrase");
+  const target = input && !input.disabled ? input : document.getElementById("collectedInfoTitle");
+  target?.focus?.({ preventScroll: true });
 }
 
 function parseLocationQr(rawValue) {
@@ -3072,6 +3100,11 @@ function renderOrganizerDashboard() {
     getIdentity: () => ({ projectId: firebaseApp.options.projectId, uid: auth.currentUser?.uid || null })
   });
   organizerUnsubs.push(() => scoreAudit?.dispose());
+  const collectedInfoOrganizer = SpyCollectedInfo.mountOrganizer({
+    host: document.getElementById("cards").parentElement.parentElement, call,
+    getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentOrgSessionId })
+  });
+  organizerUnsubs.push(() => collectedInfoOrganizer?.dispose());
 
   document.getElementById("logout").onclick = async () => {
     stopOrganizerListeners();
@@ -3173,6 +3206,7 @@ function renderOrganizerDashboard() {
       sessionCreationPanel?.observeRuntime(null);
       departureOrganizer?.contextChanged();
       scoreAudit?.contextChanged();
+      collectedInfoOrganizer?.contextChanged();
       document.getElementById("sessionBadges").innerHTML = `<span class="badge">Aucune session</span>`;
       return;
     }
@@ -3195,6 +3229,7 @@ function renderOrganizerDashboard() {
     attachOrganizerSession(runtime.sessionId);
     departureOrganizer?.contextChanged();
     scoreAudit?.contextChanged();
+      collectedInfoOrganizer?.contextChanged();
   });
 
   organizerUnsubs.push(runtimeUnsub);
@@ -3794,11 +3829,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   if (typeof locationRenderGeneration !== "undefined") locationRenderGeneration++;
   if (disposeDepartureTerminal) disposeDepartureTerminal();
   stopPlayerListeners();
-  let terminalClosed = false, superseded = false, departureControls = null;
-  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); };
+  let terminalClosed = false, superseded = false, departureControls = null, checkmateControls = null;
+  disposeDepartureTerminal = () => { superseded = true; departureControls?.dispose(); checkmateControls?.dispose(); };
   const closeTerminal = (message, status = "ACCESS_LOST") => {
     if (superseded) return;
     terminalClosed = true;
+    checkmateControls?.dispose();
     stopPlayerListeners();
     try { closeQrScanner(); } catch (_) {}
     currentPlayer = null;
@@ -3814,7 +3850,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   };
   // Gate queued callbacks so a stale snapshot cannot rebuild a closed terminal.
   const watch = (ref, next) => ref.onSnapshot(snap => {
-    if (!terminalClosed && !superseded) next(snap);
+    if (!terminalClosed && !superseded) { next(snap); checkmateControls?.update(); }
   }, error => {
     if (terminalClosed || superseded) return;
     if (ref === playerRef && initialPlayer.participation && SpyDepartures.isPermissionDenied(error)) {
@@ -3853,11 +3889,10 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
             <span class="badge">Session ${esc(sessionId)}</span>
             <span id="playerSessionStatus" class="badge">…</span>
             <span class="badge">T+ <strong id="playerTimer">00:00</strong></span>
-            <button id="notificationBell" class="notification-bell" type="button" aria-label="Ouvrir les alertes">🔔 <span id="notificationCount" hidden>0</span></button>
           </div>
         </section>
 
-        <div data-panel="terminal">
+        <div data-panel="terminal" id="player-panel-terminal">
           <section class="card">
             <div class="eyebrow">Votre score</div>
             <div id="myScore" class="secret-value">${Number(initialPlayer.score || 0)}</div>
@@ -3883,24 +3918,26 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
           </section>
         </div>
 
-        <div data-panel="alerts" hidden>
+        <div data-panel="alerts" id="player-panel-alerts" hidden>
           <section class="card notifications-card">
             <div class="eyebrow">Centre de transmissions</div>
-            <h2>Alertes & activité de l'agence</h2>
+            <h2 id="notificationsTitle" tabindex="-1">Notifications & messages</h2>
             <p class="muted">Les informations adverses restent limitées. Votre fil affiche surtout l'activité de votre propre agence et les messages du Centre.</p>
             <div id="notifications"></div>
           </section>
         </div>
 
-        <div data-panel="missions" hidden>
+        <div data-panel="missions" id="player-panel-missions" hidden>
           <section class="card mission-board-card">
             <div class="eyebrow">Briefing opérationnel</div>
             <h2>Votre mission</h2>
             <p class="muted">Un seul ordre personnel à la fois. Dès qu'il est accompli ou abandonné, le Centre vous transmet automatiquement la mission suivante.</p>
+            <button id="openCollectedInfo" type="button" class="button full collected-info-shortcut" aria-controls="collectedInfoPlayer">Transmettre une phrase adverse</button>
             <div id="missionBoard"></div>
           </section>
+          <div id="collectedInfoHost"></div>
         </div>
-        <div data-panel="rules" hidden>
+        <div data-panel="rules" id="player-panel-rules" hidden>
 
           <section class="card">
             <div class="eyebrow">AIDE RAPIDE</div>
@@ -4007,13 +4044,13 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
             <h2>Regardez vos transmissions</h2>
 
             <p>
-              La cloche signale les demandes d'authentification,
+              Le bouton <strong>NOTIFICATIONS</strong> dans la barre du bas signale les demandes d'authentification,
               les messages du Centre et certaines informations utiles
               à votre agence.
             </p>
 
             <p class="muted">
-              Si une nouvelle alerte apparaît, consultez-la.
+              Le compteur indique les messages non lus et les demandes à confirmer. Ouvrez <strong>NOTIFICATIONS</strong> pour les consulter.
             </p>
           </section>
 
@@ -4033,10 +4070,11 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
 
         </div>
 
-<nav class="bottom-nav">
-        <button data-tab="terminal" class="active">TERMINAL</button>
-        <button data-tab="missions">MISSIONS</button>
-        <button data-tab="rules">AIDE</button>
+<nav class="bottom-nav" aria-label="Navigation du joueur">
+        <button type="button" data-tab="terminal" class="active" aria-pressed="true" aria-controls="player-panel-terminal"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Terminal</span></button>
+        <button type="button" data-tab="missions" aria-pressed="false" aria-controls="player-panel-missions"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Missions</span></button>
+        <button id="notificationBell" type="button" data-tab="alerts" class="notification-bell notification-nav" aria-pressed="false" aria-controls="player-panel-alerts" aria-label="Notifications : aucun message non lu ni demande en attente"><span class="nav-icon" aria-hidden="true">🔔 <span id="notificationCount" hidden>0</span></span><span class="nav-label">Notifications</span></button>
+        <button type="button" data-tab="rules" aria-pressed="false" aria-controls="player-panel-rules"><span class="nav-icon" aria-hidden="true">?</span><span class="nav-label">Aide</span></button>
       </nav>
     </div>
   `;
@@ -4045,10 +4083,9 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     btn.onclick = () => switchTab(btn.dataset.tab);
   });
   const notificationBell = document.getElementById("notificationBell");
-  if (notificationBell) notificationBell.onclick = () => {
-    switchTab("alerts");
-    setTimeout(markNotificationsRead, 250);
-  };
+  if (notificationBell) notificationBell.onclick = openPlayerNotifications;
+  const collectedInfoShortcut = document.getElementById("openCollectedInfo");
+  if (collectedInfoShortcut) collectedInfoShortcut.onclick = openCollectedInfoForm;
 
   document.getElementById("missionBoard").onclick = handleMissionAction;
   document.getElementById("notifications").onclick = handleNotificationAction;
@@ -4109,6 +4146,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (!snap.exists) return;
     currentSession = snap.data();
     departureControls?.refresh();
+    refreshCollectedInfoPlayer();
 
     if (
       String(currentSession.status || "").toUpperCase() === "FINISHED"
@@ -4136,14 +4174,18 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (box) box.innerHTML = scoresHtml(currentScores, currentPlayer.agencyId);
   }));
 
-  playerUnsubs.push(watch(sessionRef.collection("agencyMissions").where("agencyId", "==", initialPlayer.agencyId), snap => {
-    currentAgencyMissions = {};
-    snap.forEach(doc => {
-      const row = doc.data();
-      currentAgencyMissions[row.missionId] = row;
-    });
-    renderMissionBoard();
-  }));
+  const agencyAccess = SpyAgencyAccess.connect({
+    call,
+    getContext: () => ({ uid: terminalClosed || superseded ? null : auth.currentUser?.uid,
+      sessionId: currentPlayerSessionId, playerId: currentPlayerId, agencyId: currentPlayer?.agencyId }),
+    subscribe: agencyId => watch(sessionRef.collection("agencyMissions").where("agencyId", "==", agencyId), snap => {
+      currentAgencyMissions = {};
+      snap.forEach(doc => { const row = doc.data(); currentAgencyMissions[row.missionId] = row; });
+      renderMissionBoard();
+    }),
+    onError: message => missionMessage(message, "error")
+  });
+  playerUnsubs.push(() => agencyAccess.dispose());
 
   playerUnsubs.push(watch(playerRef.collection("notifications"), snap => {
     const previousIds = new Set(currentNotifications.map(row => row.id));
@@ -4161,6 +4203,12 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     notificationSnapshotInitialized = true;
   }));
 
+  if (typeof SpyCheckmateLetters !== "undefined") checkmateControls = SpyCheckmateLetters.mount({
+    missionHost: document.getElementById("missionBoard")?.parentElement, call,
+    getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentPlayerSessionId,
+      playerId: currentPlayerId, player: currentPlayer, session: currentSession })
+  });
+  checkmateControls?.update(true);
   playerTimer = setInterval(() => {
     if (terminalClosed || superseded) return;
     updatePlayerHeader();
@@ -4785,3 +4833,18 @@ window.addEventListener("load", () => {
   }, 350);
 });
 // === BUILD 0.8 DIRECT QR + ROUTE UI END ===
+
+
+function refreshCollectedInfoPlayer() {
+  const host = document.getElementById("collectedInfoHost");
+  if (!host || !currentPlayer) return;
+  if (collectedInfoPlayer && !document.getElementById("collectedInfoPlayer")) {
+    collectedInfoPlayer.dispose(); collectedInfoPlayer = null;
+  }
+  if (!collectedInfoPlayer) collectedInfoPlayer = SpyCollectedInfo.mountPlayer({
+    host, call, getContext: () => ({ uid: auth.currentUser?.uid, sessionId: currentPlayerSessionId,
+      playerId: currentPlayerId, agencyId: currentPlayer?.agencyId, participation: currentPlayer?.participation?.status,
+      status: currentSession?.status, config: currentSession?.collectedInfo })
+  });
+  collectedInfoPlayer?.refresh();
+}
