@@ -22,30 +22,48 @@
   }
   function mountPlayer({ host, call, getContext }) {
     if (!host || document.getElementById("collectedInfoPlayer")) return null;
-    const identity = { ...getContext() }, card = el("section", undefined, "notice compact"); card.id = "collectedInfoPlayer";
-    card.append(el("h3", "Info collectée"), el("p", "Une phrase de reconnaissance adverse découverte ? Transmettez-la. Les points sont retirés à l'agence ciblée, pas ajoutés à la vôtre.", "muted"));
+    const identity = { ...getContext() }, card = el("section", undefined, "card collected-info-card"); card.id = "collectedInfoPlayer";
+    const heading = el("h2", "Informations collectées"); heading.id = "collectedInfoTitle"; heading.tabIndex = -1;
+    card.setAttribute("aria-labelledby", heading.id);
+    card.append(heading, el("p", "Vous avez identifié la phrase de reconnaissance d'un agent ennemi ? Choisissez son agence et encodez la phrase ci-dessous. Une validation retire des points à l'agence ciblée, sans en ajouter à la vôtre.", "muted"));
+    const availability = statusNode(card, "collectedInfoAvailability");
+    availability.className = "notice compact";
     const agency = field(card, "collectedInfoAgency", "Agence ciblée", "select");
     const empty = el("option", "Choisir l'agence…"); empty.value = ""; agency.appendChild(empty);
     for (const id of AGENCIES.filter(a => a !== identity.agencyId)) { const option = el("option", id); option.value = id; agency.appendChild(option); }
     agency.value = "";
-    const phrase = field(card, "collectedInfoPhrase", "Phrase collectée", "textarea"); phrase.maxLength = 256; phrase.rows = 3; phrase.spellcheck = false;
+    const phrase = field(card, "collectedInfoPhrase", "Phrase de reconnaissance adverse", "textarea"); phrase.maxLength = 256; phrase.rows = 3; phrase.spellcheck = false;
     phrase.placeholder = "Recopiez la phrase complète entendue…";
-    const send = button(card, "collectedInfoSend", "TRANSMETTRE L'INFO");
-    const rules = el("p", undefined, "muted compact-text"); card.appendChild(rules);
+    phrase.setAttribute("aria-describedby", "collectedInfoAvailability collectedInfoRules");
+    const send = button(card, "collectedInfoSend", "TRANSMETTRE LA PHRASE");
+    const rules = el("p", undefined, "muted compact-text"); rules.id = "collectedInfoRules"; card.appendChild(rules);
     const status = statusNode(card, "collectedInfoStatus"); host.appendChild(card);
     let disposed = false, busy = false, pending = null;
     function live() { if (disposed) return false; if (!same(identity, getContext())) { dispose(); return false; } return true; }
     function refresh() {
       if (!live()) return;
       const context = getContext(), cfg = context.config;
-      card.hidden = cfg?.enabled !== true;
+      // Keep the fields discoverable even when the session has not enabled them.
+      // Visibility never enables matching, penalties or a server-side game mode.
+      card.hidden = false;
       const available = cfg?.enabled === true && context.status === "RUNNING" && context.participation === "ACTIVE";
+      availability.hidden = available;
+      if (!context.status) availability.textContent = "Chargement des réglages de la partie…";
+      else if (context.status === "FINISHED") availability.textContent = "Partie terminée : les transmissions sont fermées.";
+      else if (cfg?.enabled !== true) availability.textContent = "La transmission des phrases adverses n'est pas activée pour cette partie. L'organisateur doit l'activer dans « Info collectée — réglages avant partie », avant le top départ.";
+      else if (context.status === "READY") availability.textContent = "La transmission sera disponible au top départ.";
+      else if (context.status === "PAUSED") availability.textContent = "Partie en pause : votre saisie est conservée sur cet écran, la transmission reprendra avec le jeu.";
+      else if (context.participation !== "ACTIVE") availability.textContent = "La transmission nécessite une participation active. Contactez l'organisateur.";
+      else if (!available) availability.textContent = "La partie ne permet pas de transmettre actuellement.";
+      else availability.textContent = "";
+      rules.textContent = "";
       send.disabled = busy || !available;
       phrase.disabled = agency.disabled = busy || !!pending || !available;
-      send.textContent = pending ? "RÉESSAYER LA MÊME TRANSMISSION" : "TRANSMETTRE L'INFO";
+      send.textContent = pending ? "RÉESSAYER LA MÊME TRANSMISSION" : "TRANSMETTRE LA PHRASE";
       if (cfg?.enabled) rules.textContent = `Pénalité maximale : ${cfg.penaltyPoints} points. Une seule validation par phrase et par agence qui la découvre. Délai entre essais : ${cfg.cooldownSeconds} s. La casse, les accents et la ponctuation ne bloquent pas.`;
     }
     send.onclick = async () => {
+      refresh(); // Recheck current session state before acting on a click.
       if (!live() || send.disabled) return;
       if (!pending) {
         if (!AGENCIES.includes(agency.value) || agency.value === identity.agencyId || !phrase.value.trim() || phrase.value.length > 256) {
