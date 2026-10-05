@@ -1952,7 +1952,7 @@ function openPlayerNotifications() {
 }
 
 function openCollectedInfoForm() {
-  switchTab("terminal");
+  switchTab("missions");
   refreshCollectedInfoPlayer();
   document.getElementById("collectedInfoPlayer")?.scrollIntoView?.({ block: "start" });
   const input = document.getElementById("collectedInfoPhrase");
@@ -3893,7 +3893,6 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
         </section>
 
         <div data-panel="terminal" id="player-panel-terminal">
-          <div id="collectedInfoHost"></div>
           <section class="card">
             <div class="eyebrow">Votre score</div>
             <div id="myScore" class="secret-value">${Number(initialPlayer.score || 0)}</div>
@@ -3936,6 +3935,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
             <button id="openCollectedInfo" type="button" class="button full collected-info-shortcut" aria-controls="collectedInfoPlayer">Transmettre une phrase adverse</button>
             <div id="missionBoard"></div>
           </section>
+          <div id="collectedInfoHost"></div>
         </div>
         <div data-panel="rules" id="player-panel-rules" hidden>
 

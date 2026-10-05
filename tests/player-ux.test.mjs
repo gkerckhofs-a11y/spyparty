@@ -90,15 +90,15 @@ test('Player UX: opening Notifications activates its bottom button, focuses the 
   assert.deepEqual(h.panels.map(p=>p.hidden),[true,true,false,true]);assert.equal(h.ids.notificationBell.attributes['aria-pressed'],'true');
   assert.deepEqual(h.reads,['mark']);assert.deepEqual(h.focus,['notificationsTitle']);assert.deepEqual(h.scroll,['notificationsTitle']);
 });
-test('Player UX: phrase shortcut opens Terminal and focuses the field, or its explanation when disabled',()=>{
+test('Player UX: phrase shortcut stays in Missions and focuses the field, or its explanation when disabled',()=>{
   const h=navigation();h.context.openCollectedInfoForm();assert.deepEqual(h.focus,['collectedInfoPhrase']);assert.deepEqual(h.scroll,['collectedInfoPlayer']);
-  assert.equal(h.panels[0].hidden,false);h.ids.collectedInfoPhrase.disabled=true;h.context.openCollectedInfoForm();assert.equal(h.focus.at(-1),'collectedInfoTitle');assert.equal(h.reads.length,0);
+  assert.equal(h.panels[0].hidden,true);assert.equal(h.panels[1].hidden,false);h.ids.collectedInfoPhrase.disabled=true;h.context.openCollectedInfoForm();assert.equal(h.focus.at(-1),'collectedInfoTitle');assert.equal(h.reads.length,0);
 });
 test('Player UX: actual template has exactly one bell in four bottom buttons and a stable form outside the rerendered dossier',()=>{
   const start=app.indexOf('function renderPlayerTerminal('),end=app.indexOf('\nfunction missionMessage(',start),terminal=app.slice(start,end);
   const nav=terminal.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)?.[0];assert.ok(nav);assert.equal((nav.match(/data-tab=/g)||[]).length,4);
   assert.ok(nav.includes('id="notificationBell"'));assert.ok(nav.includes('Notifications'));assert.equal((terminal.match(/id="notificationBell"/g)||[]).length,1);
-  assert.ok(terminal.indexOf('id="collectedInfoHost"')<terminal.indexOf('id="acquiredIntel"'));assert.ok(code('refreshCollectedInfoPlayer').includes('getElementById("collectedInfoHost")'));
+  assert.ok(terminal.indexOf('id="collectedInfoHost"')>terminal.indexOf('id="player-panel-missions"'));assert.ok(terminal.indexOf('id="collectedInfoHost"')<terminal.indexOf('id="player-panel-rules"'));assert.ok(code('refreshCollectedInfoPlayer').includes('getElementById("collectedInfoHost")'));
   assert.ok(terminal.includes('notificationBell.onclick = openPlayerNotifications'));assert.ok(terminal.includes('collectedInfoShortcut.onclick = openCollectedInfoForm'));
-  assert.ok(css.includes('min-height: 72px'));assert.match(css,/#notificationCount\[hidden\]\s*\{\s*display: none !important/);
+  assert.ok(css.includes('min-height: 64px'));assert.match(css,/#notificationCount\[hidden\]\s*\{\s*display: none !important/);
 });

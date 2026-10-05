@@ -829,13 +829,16 @@ body.visual-bg .shell {
 /* Player UX: four persistent, labelled touch targets. */
 .player-shell { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 .player-shell .bottom-nav {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, .8fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
 .player-shell .bottom-nav button {
   min-width: 0;
-  min-height: 72px;
+  min-height: 64px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   padding: 6px 2px;
   display: flex;
   flex-direction: column;
@@ -851,25 +854,16 @@ body.visual-bg .shell {
   text-align: center;
   cursor: pointer;
 }
-.player-shell .bottom-nav .nav-icon { font-size: 24px; line-height: 1.1; }
+.player-shell .bottom-nav .nav-icon { position: relative; display: block; width: 28px; height: 24px; font-size: 22px; line-height: 24px; }
 .player-shell .bottom-nav .nav-label { white-space: nowrap; }
-.player-shell .bottom-nav .notification-nav {
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  background: var(--panel-2);
-}
-.player-shell .bottom-nav button.active { color: var(--accent); }
-.player-shell .bottom-nav .notification-nav.has-notifications {
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
+.player-shell .bottom-nav button.active { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
 .player-shell .bottom-nav button:focus-visible,
 .collected-info-card .input:focus-visible,
 .collected-info-shortcut:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.player-shell .bottom-nav #notificationCount { font-size: 13px; min-width: 24px; height: 24px; }
+.player-shell .bottom-nav #notificationCount { position: absolute; top: -4px; right: -10px; margin-left: 0; padding: 0 4px; font-size: 10px; min-width: 18px; height: 18px; }
 .player-shell .bottom-nav #notificationCount[hidden] { display: none !important; }
 .collected-info-card { border-left: 3px solid var(--accent); scroll-margin-top: 12px; }
 .collected-info-card h2 { margin-top: 0; }
