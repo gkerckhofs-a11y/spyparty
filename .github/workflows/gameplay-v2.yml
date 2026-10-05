@@ -24,8 +24,10 @@ jobs:
           node --check public/app.js
           node --test tests/participation.test.mjs tests/scoring.test.mjs tests/runtime.test.mjs tests/terminal-recovery-ui.test.mjs tests/departure-ui.test.mjs tests/departure-terminal.test.mjs tests/contact-ui.test.mjs tests/intel-availability-ui.test.mjs tests/scan-routing-ui.test.mjs tests/location-qr-pack.test.mjs tests/location-qr-client.test.mjs tests/secure-scanner-ui.test.mjs tests/qr-organizer.test.mjs tests/qr-print.test.mjs tests/session-creation-ui.test.mjs tests/gameplay-v2-ui.test.mjs > /tmp/gameplay-v2-tests.log 2>&1 || { grep -A40 -B2 'not ok' /tmp/gameplay-v2-tests.log; tail -12 /tmp/gameplay-v2-tests.log; exit 1; }
           tail -12 /tmp/gameplay-v2-tests.log
-      - name: Assemble private source-only review snapshot without any Firebase access
-        if: github.event_name == 'push' && github.event.head_commit.message == 'ci: verify integrated gameplay and prepare private source-only review bundle'
+      - name: Assemble private source-only review snapshot without Firebase access
+        if: >-
+          github.event_name == 'push' &&
+          github.event.head_commit.message == 'ci: fix YAML conditions for private source review'
         run: |
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess, zipfile
@@ -41,7 +43,9 @@ jobs:
           print('SOURCE_ONLY_REVIEW',sha,'FILES',len(selected))
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'push' && github.event.head_commit.message == 'ci: verify integrated gameplay and prepare private source-only review bundle'
+        if: >-
+          github.event_name == 'push' &&
+          github.event.head_commit.message == 'ci: fix YAML conditions for private source review'
         with:
           name: spy-source-review
           path: /tmp/spy-source-review.zip
