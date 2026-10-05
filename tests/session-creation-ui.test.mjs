@@ -13,7 +13,7 @@ function setup(){
  const find=(n,id)=>n.id===id?n:n.children.map(c=>find(c,id)).find(Boolean);const document={createElement:t=>new Node(t),getElementById:id=>find(host,id)||null};
  const requests=[],prompts=[],created=[];let confirm=true,identity={uid:'org',projectId:'demo-spy-new'};
  const options={ok:true,projectId:'demo-spy-new',current:{sessionId:null,status:'NONE',canCreate:true},minPlayers:12,maxPlayers:120,qrSets:[{setId:'test-set',locationCount:10}]};
- let response=async(name,data)=>name==='getNewSessionOptions'?{data:plain(options)}:{data:{ok:true,sessionId:'NEW',playerCount:data.playerCount,alreadyCreated:false,creation:{mode:data.newSessionRequest.mode,locationQrSetId:data.locationQrSetId||null}}};
+ let response=async(name,data)=>name==='getNewSessionOptions'?{data:plain(options)}:{data:{ok:true,sessionId:'NEW',playerCount:data.playerCount,alreadyCreated:false,creation:{mode:data.newSessionRequest.mode,locationQrSetId:data.locationQrSetId||null,courseExpressMode:data.courseExpressMode}}};
  const ctx=vm.createContext({document,crypto:webcrypto,confirm:message=>{prompts.push(message);return confirm;}});vm.runInContext(source,ctx);
  const deps={host,createButton,countInput,routeInput,getIdentity:()=>identity,onCreated:r=>created.push(r),call:name=>async data=>{requests.push({name,data:plain(data)});return response(name,data);}};
  const ui=ctx.SpySessionCreation.mount(deps);
@@ -41,7 +41,7 @@ test('New session UI: secure mode needs an explicitly chosen set, experimental a
 });
 for(const mode of ['LEGACY','EXPLICIT','SECURE'])test('New session UI: '+mode+' sends the exact selected fields to createSession',async()=>{
  const h=await ready(mode);await h.createButton.onclick();const r=h.requests[1];assert.equal(r.name,'createSession');assert.equal(r.data.newSessionRequest.mode,mode);assert.equal(r.data.newSessionRequest.expectedSessionId,null);assert.match(r.data.newSessionRequest.id,/^NS1_[0-9a-f]{32}$/);
- assert.equal(r.data.participationMode,mode==='LEGACY'?undefined:'EXPLICIT_V1');assert.equal(r.data.locationQrSetId,mode==='SECURE'?'test-set':undefined);
+ assert.equal(r.data.courseExpressMode,mode==='LEGACY'?undefined:'ASSIGNED_PAIR_V1');assert.equal(r.data.participationMode,mode==='LEGACY'?undefined:'EXPLICIT_V1');assert.equal(r.data.locationQrSetId,mode==='SECURE'?'test-set':undefined);
  assert.equal(h.requests.length,2);assert.equal(h.created.length,1);assert.equal(h.createButton.disabled,true);assert.match(h.prompts[0],/pas démarrée/);
 });
 test('New session UI: cancelling final confirmation submits nothing',async()=>{
@@ -56,12 +56,12 @@ test('New session UI: invalid count or too-small capacity does not submit',async
 test('New session UI: lost reply preserves immutable original request despite edited inputs or runtime callback',async()=>{
  const h=await ready();h.respond(async()=>{throw new Error('network');});await h.createButton.onclick();const first=h.requests[1].data;
  h.countInput.value='40';h.ui.observeRuntime({sessionId:'NEW',status:'READY'});assert.equal(h.node('Refresh').disabled,true);
- h.respond(async(_,data)=>({data:{ok:true,sessionId:'NEW',alreadyCreated:true,playerCount:data.playerCount,creation:{mode:'SECURE',locationQrSetId:'test-set'}}}));
+ h.respond(async(_,data)=>({data:{ok:true,sessionId:'NEW',alreadyCreated:true,playerCount:data.playerCount,creation:{mode:'SECURE',locationQrSetId:'test-set',courseExpressMode:'ASSIGNED_PAIR_V1'}}}));
  await h.createButton.onclick();assert.deepEqual(h.requests[2].data,first);assert.equal(h.prompts.length,1);assert.match(h.node('Status').textContent,/déjà enregistrée/);
 });
 test('New session UI: double click issues one creation request',async()=>{
  const h=await ready();let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));const pending=h.createButton.onclick();await h.createButton.onclick();assert.equal(h.requests.length,2);
- resolve({data:{ok:true,sessionId:'NEW',playerCount:35,alreadyCreated:false,creation:{mode:'SECURE',locationQrSetId:'test-set'}}});await pending;
+ resolve({data:{ok:true,sessionId:'NEW',playerCount:35,alreadyCreated:false,creation:{mode:'SECURE',locationQrSetId:'test-set',courseExpressMode:'ASSIGNED_PAIR_V1'}}});await pending;
 });
 test('New session UI: definite server refusal requires fresh options and confirmation',async()=>{
  const h=await ready();h.respond(async()=>{throw Object.assign(new Error('refused'),{code:'functions/failed-precondition'});});await h.createButton.onclick();assert.equal(h.createButton.disabled,true);assert.equal(h.node('Refresh').disabled,false);assert.equal(h.created.length,0);
@@ -70,7 +70,7 @@ test('New session UI: stale runtime invalidates a ready form, never changes a li
  const h=await ready();h.ui.observeRuntime({sessionId:'OTHER',status:'RUNNING'});await h.createButton.onclick();assert.equal(h.requests.length,1);assert.equal(h.createButton.disabled,true);
 });
 test('New session UI: logout or disposal prevents late creation response from changing the dashboard',async()=>{
- const h=await ready();let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));const pending=h.createButton.onclick();h.ui.dispose();resolve({data:{ok:true,sessionId:'NEW',playerCount:35,creation:{mode:'SECURE',locationQrSetId:'test-set'}}});await pending;assert.equal(h.created.length,0);assert.equal(h.createButton.disabled,true);
+ const h=await ready();let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));const pending=h.createButton.onclick();h.ui.dispose();resolve({data:{ok:true,sessionId:'NEW',playerCount:35,creation:{mode:'SECURE',locationQrSetId:'test-set',courseExpressMode:'ASSIGNED_PAIR_V1'}}});await pending;assert.equal(h.created.length,0);assert.equal(h.createButton.disabled,true);
 });
 test('New session UI: wrong project response does not enable creation',async()=>{
  const h=setup();h.options.projectId='other-project';await h.load();assert.equal(h.createButton.disabled,true);

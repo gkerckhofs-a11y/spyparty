@@ -16,7 +16,7 @@
     const qr = field("newSessionQrSet", "Jeu de QR installé pour cette nouvelle partie", "select");
     const ack = field("newSessionTestAck", "Je prépare une session de test, pas un événement avant la recette complète."); ack.type = "checkbox"; ack.className = "";
     const paper = field("newSessionQrAck", "J'ai vérifié que les QR imprimés correspondent au jeu choisi."); paper.type = "checkbox"; paper.className = "";
-    const info = el("p", "Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
+    const info = el("p", "Course Express en mode de test : deux destinations précises attribuées aléatoirement par agent, dans un ordre libre. Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
     const status = el("p"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
     const all = [refresh, mode, capacity, qr, ack, paper, createButton];
@@ -84,7 +84,7 @@
         const data = { playerCount, randomMissionCount,
           newSessionRequest: Object.freeze({ id: requestId, mode: mode.value, projectId: identity.projectId,
             expectedSessionId: options.current.sessionId, confirm: true, experimentalAcknowledged: mode.value !== "LEGACY" && ack.checked }) };
-        if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max });
+        if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max, courseExpressMode: "ASSIGNED_PAIR_V1" });
         if (mode.value === "SECURE") Object.assign(data, { locationQrMode: "OPAQUE_V1", locationQrSetId: qr.value });
         pending = Object.freeze(data);
       }
@@ -94,7 +94,8 @@
         if (!alive()) return;
         const result = response.data;
         if (!result?.ok || typeof result.sessionId !== "string" || result.creation?.mode !== request.newSessionRequest.mode ||
-            result.creation.locationQrSetId !== (request.locationQrSetId || null) || result.playerCount !== request.playerCount) throw new Error("Unconfirmed creation");
+            result.creation.locationQrSetId !== (request.locationQrSetId || null) || result.playerCount !== request.playerCount ||
+            (request.courseExpressMode !== undefined && result.creation.courseExpressMode !== request.courseExpressMode)) throw new Error("Unconfirmed creation");
         pending = null; completed = true;
         status.textContent = `Création ${result.alreadyCreated ? "déjà enregistrée et retrouvée" : "confirmée"} : ${result.sessionId} · ${MODES[result.creation.mode]}${result.creation.locationQrSetId ? " · jeu " + result.creation.locationQrSetId : ""}. Aucun top départ envoyé par ce formulaire.`;
         Promise.resolve(onCreated(result)).catch(() => {});

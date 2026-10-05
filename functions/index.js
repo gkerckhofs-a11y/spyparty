@@ -613,6 +613,8 @@ function personalTimedRemainingMs(session, state, mission) {
 }
 
 async function ensurePersonalTimedMissionStarted(sessionId, playerId) {
+  // Assigned destinations and their first timer are persisted in one transaction.
+  if (await courseExpressDestinations.activate(sessionId, playerId)) return null;
   const sessionRef = db.collection("sessions").doc(sessionId);
   const playerRef = sessionRef.collection("players").doc(playerId);
   let activated = null;
@@ -861,6 +863,14 @@ function normalizePlayerMissions(player) {
     if (!mission || mission.type !== "QR_RACE") continue;
     const row = missions[missionId] || {};
     const scans = Array.isArray(row.scannedLocations) ? row.scannedLocations : [];
+    if (missionId === "M13" && row.destinationMode === "ASSIGNED_PAIR_V1") {
+      missions[missionId] = {
+        ...row, scannedLocations: scans, requiredScans: 2,
+        durationMinutes: row.durationMinutes ?? Math.max(1, Number(mission.durationMinutes || 5)),
+        progressValue: `${Math.min(scans.length, 2)}/2`
+      };
+      continue;
+    }
     const required = Math.max(1, Number(mission.requiredScans || 2));
     missions[missionId] = {
       ...row,
@@ -5129,6 +5139,7 @@ exports.createSession = onCall(async request => {
 
   // Opt-in only; no migration and no public/private QR credential generation here.
   Object.assign(registrationFields.session, await locationProof.creationFields(request.data || {}));
+  Object.assign(registrationFields.session, await courseExpressDestinations.creationFields(registrationFields.session, request.data || {}));
 
   const distribution = distributionFor(
     playerCount,
@@ -7288,6 +7299,10 @@ exports.scanLocation = onCall(async request => {
   const race = routeAllows("M13") ? await processQrRaceScan(sessionId, playerId, locationId, selectedMissionId || "", { uid: request.auth.uid }) : null;
   if (race && race.handled) {
     const raceMission = MISSION[race.missionId];
+    const assignedReminder = Array.isArray(race.destinations)
+      ? "Destinations restantes : " + race.destinations.filter(row => !(race.scans || []).includes(row.locationId))
+          .map(row => `${row.name} — ${row.locationId}`).join(" ; ") + ". L'ordre est libre."
+      : "";
     if (race.expired) {
       return { ok: true, location, operation: operationBase(race.missionId, location, {
         screenType: "INFO", tone: "error", classification: "MISSION ÉCHOUÉE",
@@ -7303,7 +7318,7 @@ exports.scanLocation = onCall(async request => {
         screenType: "INFO", tone: "pending", classification: "COURSE EN COURS",
         stateLabel: `${race.count || 0}/${race.required || raceMission.requiredScans}`,
         message: "Ce point ne fait pas partie des relais autorisés pour cette course.",
-        instruction: "Trouvez un autre QR de terrain avant la fin du compte à rebours."
+        instruction: assignedReminder || "Trouvez un autre QR de terrain avant la fin du compte à rebours."
       }) };
     }
     if (race.duplicate) {
@@ -7311,7 +7326,7 @@ exports.scanLocation = onCall(async request => {
         screenType: "INFO", tone: "pending", classification: "COURSE EN COURS",
         stateLabel: `${race.count}/${race.required}`,
         message: "Ce QR a déjà été validé pour cette mission.",
-        instruction: "Vous devez trouver un point différent."
+        instruction: assignedReminder || "Vous devez trouver un point différent."
       }) };
     }
     if (race.wrongOrder) {
@@ -7334,7 +7349,7 @@ exports.scanLocation = onCall(async request => {
           : `+${race.points} points personnels ajoutés à votre dossier.` +
             (Number.isFinite(race.agencyPoints) ? ` +${Number(race.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "")) +
           (race.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
-        : `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
+        : assignedReminder || `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
     }) };
   }
 
@@ -9708,3 +9723,9 @@ function infiltrationResponse(result) {
   if (result.nextMissionPending) message += " Gain et renseignement enregistrés ; le suivi de la mission suivante reste à vérifier.";
   return { ok: true, ...result, message, nextMissionPending: !!result.nextMissionPending };
 }
+
+
+// New gameplay phase 1: assigned places, no protocol penalty or new final yet.
+const courseExpressDestinations = require("./lib/course-express-destinations").createCourseExpressDestinations({
+  db, Timestamp, HttpsError, normalizePlayerMissions, getMission: () => MISSION.M13, gameElapsedMs
+});

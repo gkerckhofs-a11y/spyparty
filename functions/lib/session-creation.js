@@ -74,6 +74,7 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
         (meta.mode !== "LEGACY" && meta.experimentalAcknowledged !== true)) fail("invalid-argument", "Mode ou confirmation de test invalide.");
     if (!Number.isSafeInteger(data.playerCount) || !Number.isSafeInteger(data.randomMissionCount) || data.randomMissionCount < 0 || data.randomMissionCount > 10) fail("invalid-argument", "Paramètres de nouvelle partie invalides.");
     const own = name => Object.hasOwn(data, name);
+    if (own("courseExpressMode") && (meta.mode === "LEGACY" || data.courseExpressMode !== "ASSIGNED_PAIR_V1")) fail("invalid-argument", "Mode Course Express invalide pour cette nouvelle partie.");
     if (meta.mode === "LEGACY") {
       if (["participationMode", "participantCapacity", "locationQrMode", "locationQrSetId"].some(own)) fail("invalid-argument", "Le mode historique ne doit pas contenir de paramètres du mode de test.");
     } else {
@@ -85,7 +86,8 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
     const fingerprint = hash({ mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
       playerCount: data.playerCount, randomMissionCount: data.randomMissionCount,
       participantCapacity: data.participantCapacity ?? null, participationMode: data.participationMode ?? null,
-      locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null });
+      locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null,
+      ...(own("courseExpressMode") ? { courseExpressMode: data.courseExpressMode } : {}) });
     return { ...meta, fingerprint, actorUid: request.auth.uid };
   }
   function receiptRef(meta) { return db.collection("sessionCreationRequests").doc(meta.id); }
@@ -131,9 +133,17 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
               if (!qrSet) fail("failed-precondition", "Le jeu de QR a changé, est révoqué ou incomplet. Aucune partie créée.");
             }
           }
+          if (request.data.courseExpressMode !== undefined) {
+            const planned = writes.find(row => row.ref.path === sessionRef.path)?.data;
+            if (planned?.courseExpressMode !== "ASSIGNED_PAIR_V1" || !Array.isArray(planned.courseExpressPool)) fail("failed-precondition", "Destinations de session absentes.");
+            const locations = await tx.get(db.collection("locations"));
+            const names = new Map(locations.docs.filter(doc => doc.data().enabled !== false).map(doc => [doc.id, doc.data().name]));
+            if (planned.courseExpressPool.length < 2 || planned.courseExpressPool.some(row => names.get(row.locationId) !== row.name)) fail("failed-precondition", "Les lieux ont changé pendant la préparation. Actualisez sans créer une partie partielle.");
+          }
           if (!paths.has(sessionRef.path) || !paths.has(runtimeRef.path)) fail("internal", "Plan de création incomplet.");
           const output = context.meta ? { ...result, alreadyCreated: false, creation: {
-            mode: context.meta.mode, locationQrSetId: request.data.locationQrSetId || null
+            mode: context.meta.mode, locationQrSetId: request.data.locationQrSetId || null,
+            ...(request.data.courseExpressMode !== undefined ? { courseExpressMode: request.data.courseExpressMode } : {})
           } } : result;
           for (const { ref, data } of writes) tx.set(ref, data);
           if (context.meta) tx.set(receiptRef(context.meta), { actorUid: context.meta.actorUid, fingerprint: context.meta.fingerprint,

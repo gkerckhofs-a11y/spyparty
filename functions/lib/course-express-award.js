@@ -2,6 +2,7 @@
 const P = require("./participation");
 const Scoring = require("./scoring");
 const ID = "M13";
+const Destinations = require("./course-express-destinations");
 
 /** Only EXPLICIT_V1 Course Express. The scan router verifies the QR upstream.
  * Reads precede writes. Clock and membership are re-read on transaction retry.
@@ -68,13 +69,21 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       const raw = player.missions?.M13 || {};
       const scans = Object.hasOwn(raw, "scannedLocations") ? raw.scannedLocations : [];
       if (!locations(scans)) fail("Historique des points de course invalide. Aucun doublon supprimé ou point inventé.");
+      let pair = null;
+      try {
+        const pool = Destinations.policy(session);
+        if (pool) pair = Destinations.assignment(raw, pool);
+        else if (Object.hasOwn(raw, "destinationMode") || Object.hasOwn(raw, "destinations")) throw new Error("Mixed modes");
+        if (pair && scans.some(id => !pair.some(row => row.locationId === id))) throw new Error("Foreign visit");
+      } catch (_) { fail("Vos deux destinations Course Express ne sont pas disponibles ou sont incohérentes. Revenez au terminal, puis contactez l'organisateur si nécessaire. Aucun QR de remplacement accepté."); }
       const normalized = normalizePlayerMissions(player), state = normalized.missions.M13 || {};
       if (receiptSnap.exists) {
         const r = receiptSnap.data(); checkReceipt(r, sessionId, playerId, player.agencyId);
+        if (pair && (r.destinationMode !== Destinations.MODE || JSON.stringify(r.destinations) !== JSON.stringify(pair))) fail("Destinations du reçu incohérentes. Aucun second gain.");
         if (raw.status !== "COMPLETE" || state.status !== "COMPLETE" || JSON.stringify(scans) !== JSON.stringify(r.scannedLocations) || failedSnap.exists) fail("Un reçu M13 existe avec un état de mission incohérent. Aucun deuxième paiement.");
         return { handled: true, missionId: ID, complete: true, completed: false, alreadyComplete: true,
           count: r.requiredScans, required: r.requiredScans, scans: r.scannedLocations,
-          remainingMs: r.remainingMsAtAward, points: r.personalPoints, agencyPoints: r.agencyPoints, award: r };
+          remainingMs: r.remainingMsAtAward, points: r.personalPoints, agencyPoints: r.agencyPoints, award: r, ...(pair ? { destinations: pair } : {}) };
       }
       if (awardedSnap.exists) fail("Événement de réussite M13 sans reçu. Aucun gain reconstruit.");
       if (raw.status === "FAILED" && raw.failureReason === "COUNTDOWN_EXPIRED") {
@@ -90,7 +99,8 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       if (replayOnly) fail("Course Express doit être terminée par ses QR avant la fin du chrono. Le helper ne crée pas de scans.");
       if (mission.enabled === false || mission.type !== "QR_RACE" || mission.scope !== "PERSONAL" || state.status !== "ACTIVE" || normalized.activeMissionIds[0] !== ID) fail("Course Express n'est plus la mission personnelle active.");
       if (typeof locationId !== "string" || !/^D\d{2}$/.test(locationId)) throw new HttpsError("invalid-argument", "Lieu de course invalide.");
-      const required = mission.requiredScans ?? 2, allowed = mission.allowedLocations ?? [];
+      const required = pair ? 2 : mission.requiredScans ?? 2, allowed = pair ? pair.map(row => row.locationId) : mission.allowedLocations ?? [];
+      const ordered = pair ? false : mission.ordered === true;
       if (!Number.isSafeInteger(required) || required < 1 || required > 100 || !locations(allowed) ||
           (allowed.length && required > allowed.length) || scans.length >= required) fail("Paramètres ou progression Course Express incohérents.");
       const currentTime = number(nowMs()), gameStart = timestampMs(session.startedAt);
@@ -98,6 +108,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       number(session.totalPausedMs ?? 0);
       const elapsed = number(gameElapsedMs(session, currentTime));
       const unstarted = raw.startedGameElapsedMs === undefined || raw.startedGameElapsedMs === null;
+      if (pair && unstarted) fail("Revenez au terminal pour activer vos destinations et leur chrono. Aucun départ sur un QR choisi au hasard.");
       if (unstarted && (scans.length || raw.startedAt)) fail("Chrono Course Express absent malgré une progression existante. Aucun redémarrage automatique.");
       const durationMinutes = unstarted ? (mission.durationMinutes ?? 5) : (raw.durationMinutes ?? mission.durationMinutes ?? 5);
       number(durationMinutes);
@@ -122,11 +133,11 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
           reason: "COUNTDOWN_EXPIRED", createdAt: now });
         return { handled: true, missionId: ID, expired: true, newlyExpired: true, remainingMs: 0, nextMissionId: next.activeMissionIds[0] || "" };
       }
-      const result = { handled: true, missionId: ID, count: scans.length, required, remainingMs };
+      const result = { handled: true, missionId: ID, count: scans.length, required, remainingMs, ...(pair ? { destinations: pair, scans } : {}) };
       let refusal = null;
       if (allowed.length && !allowed.includes(locationId)) refusal = { ...result, rejected: true, reason: "NOT_ALLOWED" };
       else if (scans.includes(locationId)) refusal = { ...result, duplicate: true };
-      else if (mission.ordered === true && allowed.length && allowed[scans.length] !== locationId) refusal = { ...result, wrongOrder: true, expected: allowed[scans.length] };
+      else if (ordered && allowed.length && allowed[scans.length] !== locationId) refusal = { ...result, wrongOrder: true, expected: allowed[scans.length] };
       if (refusal) {
         // Preserve the existing start-on-entry fallback even for a wrong first
         // point; an already running clock and visits are never rewritten here.
@@ -159,7 +170,8 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
         pointsAwarded: award.personalPoints, agencyPointsAwarded: award.agencyPoints, scorePolicyVersion: award.policyVersion, awardReceiptId: receiptRef.id
       });
       const receipt = { schemaVersion: 1, sessionId, playerId, agencyId: player.agencyId, missionId: ID, ...award,
-        locationId, scannedLocations: updatedScans, requiredScans: required, allowedLocations: allowed, ordered: mission.ordered === true,
+        locationId, scannedLocations: updatedScans, requiredScans: required, allowedLocations: allowed, ordered,
+        ...(pair ? { destinationMode: Destinations.MODE, destinations: pair } : {}),
         startedAt: clockState.startedAt || null, startedGameElapsedMs: started, durationMinutes, remainingMsAtAward: remainingMs,
         createdAt: now, participationRevision: player.participation.revision,
         registrationRevision: Number.isSafeInteger(session.registrationRevision) ? session.registrationRevision : null,
