@@ -1,0 +1,54 @@
+name: Integrate player UX hotfix (no deployment)
+on:
+  push:
+    branches: [release/spy-party-v2]
+permissions:
+  contents: read
+concurrency:
+  group: spy-player-ux-integration
+  cancel-in-progress: false
+jobs:
+  integrate:
+    if: >-
+      github.event.head_commit.message == 'ci: integrate the reviewed player UX hotfix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '${{ github.sha }}'
+          persist-credentials: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Apply only the exact locally reviewed UI sources
+        run: |
+          python3 tools/apply-player-ux.py
+          test ! -e tests/player-ux.test.mjs
+          git mv tools/player-ux.test.mjs tests/player-ux.test.mjs
+          node --check public/app.js
+          node --check public/collected-info.js
+          git diff --check
+          git diff --exit-code -- functions .github .firebaserc firebase.json firestore.rules firestore.indexes.json data
+      - name: Run all regression tests, including the new player UI checks
+        run: |
+          node --test tests/*.test.mjs > /tmp/spy-player-ux.log 2>&1 || { grep -A45 -B2 'not ok' /tmp/spy-player-ux.log; tail -15 /tmp/spy-player-ux.log; exit 1; }
+          grep -E '^# Subtest: Player UX|^# tests |^# pass |^# fail |^# skipped |^# todo ' /tmp/spy-player-ux.log
+      - name: Record the tested UI without changing game data or workflows
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('docs/AUDIT_2026-10-03.md')
+          p.write_text(p.read_text()+'''\n\n## 5 octobre 2026 — formulaire joueur et notifications\n\nCorrectif d'interface : Informations collectées visible en tête du terminal, raccourci depuis Missions, motif explicite lorsque l'option est inactive, notifications dans la barre fixe du bas avec libellé et compteur. Réglages et pénalités serveur inchangés. La régression complète a réussi avant cet enregistrement ; voir le run et le commit final dans PR31. Contrôle Chromium local à 320/390/768 px avec réponses simulées. L'état réel de la partie n'a pas été lu et aucun déploiement ni reset Firebase n'a été effectué. L'activation des phrases reste une action organisateur avant le départ, les réserves de dépendances restent ouvertes. Détails : docs/PLAYER_UX_2026-10-05.md.\n''')
+          PY
+          git config user.name 'Spy Party integration'
+          git config user.email 'integration@example.invalid'
+          git rm tools/apply-player-ux.py
+          git add public/app.js public/styles.css public/collected-info.js tests/player-ux.test.mjs docs/AUDIT_2026-10-03.md
+          git diff --cached --check
+          git commit -m 'fix(player): expose collected phrases and add a large Notifications bottom button'
+          git push origin HEAD:refs/heads/release/spy-party-v2
+          echo "TESTED_PLAYER_UX_COMMIT=$(git rev-parse HEAD)"
