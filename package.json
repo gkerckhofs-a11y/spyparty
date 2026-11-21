@@ -2,7 +2,7 @@
   "name": "spy-party-light-validation",
   "private": true,
   "scripts": {
-    "test": "node --test tests/light-core.test.js tests/light-service.test.js",
+    "test": "node --test tests/light-core.test.js tests/light-service.test.js tests/light-simulation.test.js",
     "test:emulators": "firebase emulators:exec --only firestore,auth --project demo-spy-light --config firebase.light-emulators.json \"node --test --test-concurrency=1 tests/light-rules.test.js tests/light-auth.test.js tests/light-integration.test.js\"",
     "preview:fixture": "node tests/preview/build.js"
   },
