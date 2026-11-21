@@ -196,9 +196,10 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
     try {
       const config = JSON.parse(mailConfig.value());
       const transporter = require('nodemailer').createTransport(config.transport);
-      if (!config.from) throw new Error('MAIL_CONFIGURATION');
+      const from = config.from || 'SPY PARTY <Guillaume@leludificateur.be>';
+      if (!config.transport) throw new Error('MAIL_CONFIGURATION');
       const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      await transporter.sendMail({ from: config.from, to: mail.to,
+      await transporter.sendMail({ from, to: mail.to,
         subject: 'SPY PARTY — Votre dossier confidentiel',
         text: `AGENT,\n\nVotre inscription à Spy Party est confirmée pour ${mail.name}.\n\nVotre identité, votre protocole et vos instructions sont strictement confidentiels.\nNe transférez pas ce message. Ne montrez pas votre écran. Ne révélez pas votre agence.\n\nOUVRIR MON DOSSIER CONFIDENTIEL\n${mail.personalUrl}\n\nVos alliés sont quelque part parmi les invités. Retrouvez-les… sans permettre aux autres agences de comprendre qui vous cherchez.`,
         html: `<div style="background:#090c10;color:#f4f1e8;padding:32px;font-family:Arial"><p style="color:#e2c46d">SPY PARTY // 1964</p><h1>DOSSIER CONFIDENTIEL</h1><p>AGENT,</p><p>Votre inscription à <strong>${escape(mail.name)}</strong> est confirmée.</p><p>Votre identité, votre protocole et vos instructions sont strictement confidentiels.</p><p><strong>Ne transférez pas ce message. Ne montrez pas votre écran. Et surtout : ne révélez pas votre agence.</strong></p><p><a style="display:inline-block;background:#e2c46d;color:#090c10;padding:16px" href="${escape(mail.personalUrl)}">OUVRIR MON DOSSIER CONFIDENTIEL</a></p><p>Vos alliés sont quelque part parmi les invités. Retrouvez-les… sans permettre aux autres agences de comprendre qui vous cherchez.</p></div>`
