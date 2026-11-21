@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     match /agencies/{docId} {
-      allow read: if signedIn();
+      allow read: if organizer();
       allow write: if organizer();
     }
 
@@ -103,8 +103,27 @@ service cloud.firestore {
       }
     }
 
+    // Light: all mutations and private reads go through server authorization.
+    match /lightEvents/{eventId} {
+      allow read, write: if false;
+      match /public/{view} {
+        allow read: if view == 'info' || view == 'results';
+        allow write: if false;
+      }
+      match /boards/{agencyId} {
+        allow read: if request.auth != null
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid))
+          && get(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid)).data.agencyId == agencyId
+          && get(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid)).data.present == true
+          && request.time.toMillis() >= get(/databases/$(database)/documents/lightEvents/$(eventId)).data.revealAt;
+        allow write: if false;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
+
