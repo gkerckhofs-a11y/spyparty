@@ -40,7 +40,7 @@ Firebase Auth handles email verification and password reset. The custom confiden
 
 ```json
 {
-  "from": "SPY PARTY <address-on-your-verified-domain>",
+  "from": "SPY PARTY <Guillaume@leludificateur.be>",
   "transport": {
     "host": "your-provider-smtp-host",
     "port": 465,
@@ -54,7 +54,7 @@ Use the provider's documented TLS port/security combination. No provider is sele
 
 `lightDeliverEmail` claims a queue document, sends once, records `SENT` or `FAILED`, and updates the latest participant email status. A failure preserves participant, agency and role. Organizer resend creates a new job for that same participant; a 60-second cooldown limits repeated resend/duplicate-registration mail. A crash after SMTP acceptance cannot guarantee exactly-once delivery (SMTP has no atomic commit with Firestore); automatic trigger retry is off to avoid blind duplicate sending. A stranded pending/sending job can be resent manually. “Envoyé” means SMTP accepted, not inbox delivery or bounce tracking.
 
-No SMTP account or sender credential has been supplied for this implementation. Live transactional delivery must be configured and tested before event use.
+The user selected Guillaume@leludificateur.be as the sender. It is the adapter default unless explicitly overridden in the secret. No SMTP account credential has been supplied for this implementation. Live transactional delivery must be configured and tested before event use.
 
 ## Install / validation
 
