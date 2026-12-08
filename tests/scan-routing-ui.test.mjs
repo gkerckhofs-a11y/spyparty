@@ -105,7 +105,7 @@ test('Scan chooser: mission labels are text, not executable markup',()=>{
 test('Scan UI wiring: chooser loads before app.js; no QR generation or lower navigation change',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   assert.ok(html.includes('src="/scan-routing.js"'));assert.ok(html.indexOf('src="/scan-routing.js"')<html.indexOf('src="/app.js"'));
-  const links=app.match(/const result = await call\("scanLocation"\)\(\{ sessionId, playerId, \.\.\.scanFields, missionId: selectedMissionId \}\)/g)||[];
+  const links=renderSource.match(/call\("scanLocation"\)/g)||[];
   assert.equal(links.length,1);
 });
 

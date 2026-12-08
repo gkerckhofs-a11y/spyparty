@@ -35,3 +35,6 @@ location-qr-manifest.json
 
 # Browser-generated backups remain private and outside Hosting
 location-qr-*.private.json
+
+# Also ignore dependency symlinks used by isolated test runners
+**/node_modules

@@ -98,9 +98,9 @@ async function sync({ db, sessionId, agencyId, mission, checkmateEnabled, Timest
     const pendingWrites = [];
     if (failure || complete) {
       const status = complete ? "COMPLETE" : "FAILED";
-      const points = complete ? mission.pointsAgency : 0;
+      const points = state.cells ? Number(state.pointsAwarded || 0) : complete ? mission.pointsAgency : 0;
       if (!Number.isFinite(points) || points < 0 || awardSnap.exists) fail("Récompense Flash incohérente ou déjà enregistrée.");
-      if (complete) {
+      if (complete && !state.cells) {
         if (!scoreSnap.exists) fail("Score Flash manquant.");
         const score = scoreSnap.data();
         const total = (score.score ?? 0) + points, bonus = (score.agencyBonus ?? 0) + points;

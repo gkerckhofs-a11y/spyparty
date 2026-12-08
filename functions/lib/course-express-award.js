@@ -31,12 +31,12 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
   }
   function checkReceipt(r, sessionId, playerId, agencyId) {
     if (r.schemaVersion !== 1 || r.missionId !== ID || r.sessionId !== sessionId || r.playerId !== playerId || r.agencyId !== agencyId ||
-        r.kind !== "PERSONAL" || r.policyVersion !== Scoring.SCORE_POLICY_VERSION || !locations(r.scannedLocations) ||
+        r.kind !== "PERSONAL" || ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(r.policyVersion) || !locations(r.scannedLocations) ||
         !Number.isSafeInteger(r.requiredScans) || r.requiredScans < 1 || r.scannedLocations.length !== r.requiredScans ||
         r.locationId !== r.scannedLocations.at(-1) || !Number.isSafeInteger(r.agencyParticipantsAtAward) ||
         r.agencyParticipantsAtAward < 1 || r.agencyParticipantsAtAward > 120) fail("Reçu Course Express incohérent.");
     let computed;
-    try { computed = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward }); }
+    try { computed = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward, policyVersion: r.policyVersion }); }
     catch (_) { fail("Calcul du reçu Course Express invalide."); }
     for (const field of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (r[field] !== computed[field]) fail("Reçu Course Express modifié. Aucun deuxième gain.");
     number(r.remainingMsAtAward); number(r.startedGameElapsedMs); number(r.durationMinutes);
@@ -108,7 +108,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       number(session.totalPausedMs ?? 0);
       const elapsed = number(gameElapsedMs(session, currentTime));
       const unstarted = raw.startedGameElapsedMs === undefined || raw.startedGameElapsedMs === null;
-      if (pair && unstarted) fail("Revenez au terminal pour activer vos destinations et leur chrono. Aucun départ sur un QR choisi au hasard.");
+      if (pair && unstarted && !session.classicV3) fail("Revenez au terminal pour activer vos destinations et leur chrono. Aucun départ sur un QR choisi au hasard.");
       if (unstarted && (scans.length || raw.startedAt)) fail("Chrono Course Express absent malgré une progression existante. Aucun redémarrage automatique.");
       const durationMinutes = unstarted ? (mission.durationMinutes ?? 5) : (raw.durationMinutes ?? mission.durationMinutes ?? 5);
       number(durationMinutes);
@@ -141,7 +141,7 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
       if (refusal) {
         // Preserve the existing start-on-entry fallback even for a wrong first
         // point; an already running clock and visits are never rewritten here.
-        if (unstarted) tx.update(playerRef, { missions: { ...normalized.missions, M13: clockState } });
+        if (unstarted && !session.classicV3) tx.update(playerRef, { missions: { ...normalized.missions, M13: clockState } });
         return refusal;
       }
       const updatedScans = [...scans, locationId];
@@ -154,14 +154,14 @@ function createCourseExpressAward({ db, Timestamp, HttpsError, getMission, norma
         return { ...result, complete: false, count: updatedScans.length, scans: updatedScans };
       }
       const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
-      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
+      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), session.classicV3 ? {docs:[ps]} : tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
       if (!scoreSnap.exists) fail("Score d'agence manquant. Aucun total inventé.");
       const score = scoreSnap.data();
       if (score.agencyId !== undefined && score.agencyId !== player.agencyId) fail("Identité du score d'agence incohérente.");
       const rows = roster.docs.map(doc => ({ ...doc.data(), id: doc.id })); let award;
       try {
         if (rows.length > 120 || !rows.some(p => p.id === playerId)) throw new Error("invalid roster");
-        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: P.countActiveParticipants(rows, player.agencyId) });
+        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: Scoring.awardParticipantCount(session, rows, player.agencyId) });
       } catch (_) { fail("Effectif ou gain M13 invalide. Aucun calcul depuis les téléphones ou paramètres client."); }
       const ownAfter = add(player.score, award.personalPoints), agencyAfter = add(score.score, award.agencyPoints);
       const contributionAfter = add(score.personalPoints, award.agencyPoints);

@@ -12,6 +12,14 @@
     const refresh = el("button", "VÉRIFIER LES MODES ET JEUX DISPONIBLES"); refresh.type = "button"; refresh.id = "newSessionRefresh"; refresh.className = "button"; panel.appendChild(refresh);
     const mode = field("newSessionMode", "Mode de la nouvelle partie", "select");
     for (const [value, label] of Object.entries(MODES)) { const option = el("option", label); option.value = value; mode.appendChild(option); } mode.value = "LEGACY";
+    const preset = field("newSessionClassicPreset", "Patch Classic V3 (nouvelle session de recette)", "select");
+    for(const [value,label] of [["","Anciennes règles"],["CLASSIC","Classic complet V3 — 150 min"],["GRAND_GROUPE_120","Grand Groupe V3 — 120 min, quorum 80 %, expérimental"]]) {const o=el("option",label);o.value=value;preset.appendChild(o);}preset.value="";
+    const formatMinutes=field("newSessionMinutes","Durée totale indicative, briefing compris","select");
+    for(const [value,label] of [["","Durée du format choisi"],["90","90 minutes"],["120","120 minutes"],["150","150 minutes"]]){const o=el("option",label);o.value=value;formatMinutes.appendChild(o);}formatMinutes.value="";
+    const quorum=field("newSessionQuorum","Quorum Rendezvous","select");
+    for(const [value,label] of [["","Règle du format choisi"],["1","100 % de l'effectif éligible"],["0.8","80 % — expérimental"]]){const o=el("option",label);o.value=value;quorum.appendChild(o);}quorum.value="";
+    const optionalMissions=["M03","M13","M07","M14","M05"].map(id=>{const n=field("newSessionInclude"+id,"Inclure "+id);n.type="checkbox";n.className="";n.checked=true;return n;});
+    const cells = field("newSessionFlashCells", "Tester Flash en cellules — expérimental");cells.type="checkbox";cells.className="";
     const capacity = field("newSessionCapacity", "Capacité maximale d'inscriptions (mode de test)"); capacity.type = "number"; capacity.min = "12"; capacity.max = "120"; capacity.value = "120";
     const qr = field("newSessionQrSet", "Jeu de QR installé pour cette nouvelle partie", "select");
     const ack = field("newSessionTestAck", "Je prépare une session de test, pas un événement avant la recette complète."); ack.type = "checkbox"; ack.className = "";
@@ -23,7 +31,7 @@
     const info = el("p", "Course Express en mode de test : deux destinations précises attribuées aléatoirement par agent, dans un ordre libre. Aucun mode d'une partie existante ne sera modifié. Une partie préparée, en cours ou en pause doit d'abord être terminée explicitement."); info.className = "muted"; panel.appendChild(info);
     const status = el("p", "Vérification automatique de la partie en cours…"); status.id = "newSessionStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); panel.appendChild(status); host.appendChild(panel);
     let options = null, pending = null, busy = false, disposed = false, generation = 0, completed = false;
-    const all = [refresh, mode, capacity, qr, ack, paper, createButton, letters, letterPolicy];
+    const all = [refresh, mode, capacity, qr, ack, paper, createButton, letters, letterPolicy, preset, cells, formatMinutes, quorum, ...optionalMissions];
     function alive() {
       const current = getIdentity();
       if (disposed) return false;
@@ -37,6 +45,10 @@
     function controls() {
       if (disposed) { all.forEach(n => { n.disabled = true; }); return; }
       const experimental = mode.value !== "LEGACY", secure = mode.value === "SECURE";
+      preset.parentElement.hidden=cells.parentElement.hidden=!experimental;
+      preset.disabled=cells.disabled=busy||!!pending;
+      for(const field of [formatMinutes,quorum,...optionalMissions]){field.parentElement.hidden=!experimental||!preset.value;field.disabled=busy||!!pending;}
+
       letters.parentElement.hidden = !experimental; letterPolicy.parentElement.hidden = !experimental || !letters.checked;
       letters.disabled = letterPolicy.disabled = busy || !!pending || !options || !options.current.canCreate;
       capacity.parentElement.hidden = !experimental; ack.parentElement.hidden = !experimental;
@@ -53,6 +65,7 @@
     }
     function changed() { if (!alive() || pending) return; ack.checked = false; paper.checked = false; controls(); }
     mode.onchange = changed;
+    preset.onchange = controls;
     letters.onchange = letterPolicy.onchange = changed;
     qr.onchange = () => { paper.checked = false; controls(); };
     ack.onchange = paper.onchange = capacity.oninput = controls;
@@ -96,6 +109,12 @@
         if (mode.value !== "LEGACY") Object.assign(data, { participationMode: "EXPLICIT_V1", participantCapacity: max, courseExpressMode: "ASSIGNED_PAIR_V1" });
         if (mode.value === "SECURE") Object.assign(data, { locationQrMode: "OPAQUE_V1", locationQrSetId: qr.value });
         if (mode.value !== "LEGACY" && letters.checked) data.checkmateLetters = Object.freeze({ version: 1, completionPolicy: letterPolicy.value });
+        if(mode.value!=="LEGACY" && preset.value) {
+          if(letters.checked) {status.textContent="Le patch V3 conserve la finale historique à quatre preuves. Désactivez la variante par lettres.";return;}
+          const personalMissions=["M01","M03","M13","M04","M07","M14","M05","M06","M08","M09"].filter(id=>!optionalMissions.some(n=>n.id==="newSessionInclude"+id&&!n.checked));
+          data.participantCapacity=playerCount;
+          data.classicV3=Object.freeze({preset:preset.value,flashMode:cells.checked?"CELLS":"CLASSIC",personalMissions,...(formatMinutes.value?{minutes:Number(formatMinutes.value)}:{}),...(quorum.value?{quorum:Number(quorum.value)}:{})});
+        }
         pending = Object.freeze(data);
       }
       const request = pending; busy = true; controls();

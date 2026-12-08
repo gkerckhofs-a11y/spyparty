@@ -5,6 +5,7 @@
  * The caller must use explicit participation state, not browser connectivity,
  * and record the award once in a transaction (integration is a separate lot).
  */
+const V3 = require("./classic-v3");
 const SCORE_POLICY_VERSION = "agency-prorata-v1";
 const REFERENCE_AGENCY_SIZE = 10;
 
@@ -23,26 +24,27 @@ function validatePoints(points) {
  *   personalPoints: number, agencyPoints: number,
  *   agencyParticipantsAtAward: number, referenceAgencySize: number}>}
  */
-function calculatePersonalAward({ points, activeAgencyParticipants } = {}) {
+function calculatePersonalAward({ points, activeAgencyParticipants, policyVersion } = {}) {
+  const v3 = (policyVersion || V3.context.getStore()?.session?.classicV3?.scorePolicy) === V3.POLICY;
   validatePoints(points);
   if (!Number.isSafeInteger(activeAgencyParticipants) || activeAgencyParticipants < 1) {
     throw new RangeError("Le nombre de participants doit être un entier strictement positif.");
   }
 
   // Divide first to avoid overflow for large valid inputs when possible.
-  const agencyPoints = (points / activeAgencyParticipants) * REFERENCE_AGENCY_SIZE;
+  const agencyPoints = v3 ? points : (points / activeAgencyParticipants) * REFERENCE_AGENCY_SIZE;
   if (!Number.isFinite(agencyPoints)) {
     throw new RangeError("La contribution calculée dépasse la capacité numérique.");
   }
 
   return Object.freeze({
-    policyVersion: SCORE_POLICY_VERSION,
+    policyVersion: v3 ? V3.POLICY : SCORE_POLICY_VERSION,
     kind: "PERSONAL",
     rawPoints: points,
     personalPoints: points,
     agencyPoints,
     agencyParticipantsAtAward: activeAgencyParticipants,
-    referenceAgencySize: REFERENCE_AGENCY_SIZE
+    referenceAgencySize: v3 ? activeAgencyParticipants : REFERENCE_AGENCY_SIZE
   });
 }
 
@@ -66,7 +68,16 @@ function calculateCollectiveAward({ points } = {}) {
   });
 }
 
+function awardParticipantCount(session, rows, agencyId) {
+  if(session.classicV3) {
+    const count=session.eligibleCounts?.[agencyId];
+    if(!Number.isInteger(count)||count<1||count>120)throw new RangeError("Effectif de départ invalide.");
+    return count;
+  }
+  return require("./participation").countActiveParticipants(rows,agencyId);
+}
 module.exports = {
+  awardParticipantCount,
   SCORE_POLICY_VERSION,
   REFERENCE_AGENCY_SIZE,
   calculatePersonalAward,

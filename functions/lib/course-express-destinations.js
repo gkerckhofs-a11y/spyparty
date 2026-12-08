@@ -84,7 +84,7 @@ function createCourseExpressDestinations({ db, Timestamp, HttpsError, normalizeP
       const now = Timestamp.now(), elapsed = gameElapsedMs(session, now.toMillis());
       tx.update(playerRef, { missions: { ...(player.missions || {}), M13: {
         ...normalized.missions.M13, ...raw, status: "ACTIVE", destinationMode: MODE, destinations: pair,
-        startedAt: now, startedGameElapsedMs: elapsed, durationMinutes: duration, requiredScans: 2,
+        startedAt: session.classicV3 ? null : now, startedGameElapsedMs: session.classicV3 ? null : elapsed, durationMinutes: duration, requiredScans: 2,
         scannedLocations: [], progressValue: "0/2"
       } } });
       return true;

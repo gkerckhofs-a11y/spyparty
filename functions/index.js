@@ -10,9 +10,46 @@ const flashDepartures = require("./lib/flash-departures");
 const departureSupport = require("./lib/departures");
 const fullCell = require("./lib/full-cell");
 const crypto = require("crypto");
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentWritten } = require("firebase-functions/v2/firestore");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onCall: firebaseOnCall, HttpsError } = require("firebase-functions/v2/https");
+const V3 = require("./lib/classic-v3");
+function onCall(...args) {
+  const handler = args.pop();
+  return firebaseOnCall(...args, request => V3.context.run({ missions: null, session: null }, async () => {
+    const ctx = V3.context.getStore();
+    ctx.uid=request.auth?.uid; ctx.playerId=request.data?.playerId;
+    const runtime = await db.collection("runtime").doc("active").get();
+    const sid = request.data?.sessionId || (runtime.exists && runtime.data().sessionId);
+    if (typeof sid === "string" && sid && !sid.includes("/")) {
+      const ss = await db.collection("sessions").doc(sid).get();
+      if (ss.exists && ss.data().classicV3) {
+        ctx.session = ss.data();
+        const config = await db.collection("sessions").doc(sid).collection("admin").doc("scenarioV3").get();
+        if (!config.exists) throw new HttpsError("failed-precondition", "Manifeste V3 manquant. Contactez la régie.");
+        ctx.missions = config.data().missions;
+        ctx.session.eligibleRoster = config.data().eligibleRoster;
+      }
+    }
+    return ctx.session?.classicV3 && handler.name === "scanLocationV3" ? classicScanOperation(request, handler) : handler(request);
+  }));
+}
+const { onDocumentWritten: firebaseOnWritten, onDocumentCreated: firebaseOnCreated } = require("firebase-functions/v2/firestore");
+function wrapTrigger(register, args) {
+  const handler=args.pop();
+  return register(...args, event => V3.context.run({missions:null,session:null}, async()=>{
+    const sid=event.params?.sessionId;
+    if(sid) {
+      const ss=await db.collection("sessions").doc(sid).get();
+      if(ss.exists && ss.data().classicV3) {
+        const frozen=await db.collection("sessions").doc(sid).collection("admin").doc("scenarioV3").get();
+        if(!frozen.exists) throw new Error("Manifeste V3 absent");
+        Object.assign(V3.context.getStore(),{session:{...ss.data(),eligibleRoster:frozen.data().eligibleRoster},missions:frozen.data().missions});
+      }
+    }
+    return handler(event);
+  }));
+}
+const onDocumentWritten=(...args)=>wrapTrigger(firebaseOnWritten,args);
+const onDocumentCreated=(...args)=>wrapTrigger(firebaseOnCreated,args);
 
 admin.initializeApp();
 
@@ -69,7 +106,7 @@ const FLASH_LOCATION_IDS = Object.freeze(
   Object.keys(FLASH_LOCATION_CODES)
 );
 
-const MISSION = {
+const MISSION_BASE = {
   M01: {
     id: "M01", name: "Family Reunion", scope: "PERSONAL", type: "CONTACT_SAME_AGENCY",
     pointsAgent: 30, pointsAgency: 0, prerequisite: [], sequenceOrder: 1, requiredContacts: 2
@@ -192,6 +229,10 @@ const MISSION = {
 const PERSONAL_MISSION_IDS = ["M01", "M03", "M13", "M04", "M07", "M14", "M05", "M06", "M08", "M09"];
 const AGENCY_MISSION_IDS = ["M02", "M10", "M15", "M11", "M12"];
 
+const MISSION = new Proxy(MISSION_BASE, {
+  get(target, key) { return (V3.context.getStore()?.missions || target)[key]; },
+  set(target, key, value) { (V3.context.getStore()?.missions || target)[key] = value; return true; }
+});
 const MISSION_DEFAULTS = JSON.parse(JSON.stringify(MISSION));
 const MISSION_PRESENTATION_DEFAULTS = {
   M01: { icon: "⌁", instruction: "Retrouvez 2 agents de votre agence. Utilisez votre protocole de reconnaissance, puis authentifiez chaque rencontre." },
@@ -321,6 +362,9 @@ function mergeMissionTemplate(id, data = {}) {
 }
 
 async function refreshMissionConfig() {
+  const ctx = V3.context.getStore();
+  if (ctx?.session?.classicV3 && ctx.missions) return MISSION;
+  if (ctx) ctx.missions = {};
   const snap = await db.collection("missionTemplates").get();
   const rows = {};
   snap.forEach(doc => { rows[doc.id] = doc.data(); });
@@ -628,6 +672,7 @@ async function ensurePersonalTimedMissionStarted(sessionId, playerId) {
     const missionId = normalized.activeMissionIds[0] || "";
     const mission = MISSION[missionId];
     if (!mission || mission.type !== "QR_RACE") return;
+    if (session.classicV3) return;
     const state = normalized.missions[missionId] || {};
     if (state.status !== "ACTIVE" || state.startedGameElapsedMs !== undefined && state.startedGameElapsedMs !== null) return;
 
@@ -1184,6 +1229,7 @@ async function completePersonalMission(sessionId, playerId, missionId, patch = {
   let result = null;
 
   await db.runTransaction(async tx => {
+    await assertV3Running(tx, sessionRef);
     const playerSnap = await tx.get(playerRef);
     if (!playerSnap.exists) {
       throw new HttpsError("not-found", "Agent introuvable.");
@@ -1232,6 +1278,7 @@ async function completePersonalMission(sessionId, playerId, missionId, patch = {
       });
     }
 
+    if (V3.context.getStore()?.session?.classicV3) tx.set(sessionRef.collection("personalAwards").doc(`${missionId}-${playerId}`), {missionId,playerId,agencyId:player.agencyId,kind:"PERSONAL",policyVersion:V3.POLICY,rawPoints:Number(mission.pointsAgent||0),personalPoints:Number(mission.pointsAgent||0),agencyPoints:Number(mission.pointsAgent||0),completedAt:now});
     tx.update(playerRef, {
       missions: completedState.missions,
       completedMissionIds: completedState.completedMissionIds,
@@ -1451,6 +1498,7 @@ async function processRendezvousScan(
   let result = null;
 
   await db.runTransaction(async tx => {
+    await assertV3Running(tx, sessionRef);
 
     const [
       sessionSnap,
@@ -1483,7 +1531,7 @@ async function processRendezvousScan(
     const now =
       Timestamp.now();
 
-    const windowSeconds = 300;
+    const windowSeconds = Number(state.windowSeconds || 300);
 
     if (status === "COMPLETE") {
       result = {
@@ -1577,8 +1625,7 @@ async function processRendezvousScan(
         );
     }
 
-    const required =
-      requiredPlayerIds.length;
+    const required = session.classicV3 ? Number(state.requiredParticipants) : requiredPlayerIds.length;
 
     if (!requiredPlayerIds.includes(playerId)) {
       result = {
@@ -1763,6 +1810,7 @@ async function processRendezvousScan(
           ? scoreSnap.data()
           : {};
 
+      if(V3.context.getStore()?.session?.classicV3) tx.set(sessionRef.collection("agencyAwards").doc(`M10-${player.agencyId}`),{missionId:"M10",agencyId:player.agencyId,points:Number(MISSION.M10.pointsAgency||0),completedAt:now});
       tx.set(scoreRef, {
         agencyId: player.agencyId,
 
@@ -1943,11 +1991,11 @@ async function syncRendezvousGate09(sessionId, agencyId) {
     const m02 = m02Snap.data(), m10 = m10Snap.data();
     const status = clean(m10.status).toUpperCase();
     if (clean(m02.status).toUpperCase() !== "COMPLETE") return { ready: false, reason: "FULL_CELL_PENDING", status };
-    if (["AVAILABLE", "ACTIVE", "COMPLETE", "FAILED", "DISABLED"].includes(status)) return { ready: true, status };
+    if (["READY", "AVAILABLE", "ACTIVE", "COMPLETE", "FAILED", "DISABLED"].includes(status)) return { ready: true, status };
     if (status !== "LOCKED") return { ready: false, reason: "INCOMPATIBLE_STATE", status };
     const now = Timestamp.now();
     tx.update(m10Ref, {
-      missionId: "M10", agencyId, status: "AVAILABLE", windowSeconds: 300,
+      missionId: "M10", agencyId, status: session.classicV3 ? "READY" : "AVAILABLE", windowSeconds: session.classicV3?.missions?.M10?.windowSeconds || 300,
       requiredParticipants: 0, requiredPlayerIds: [], requiredAgentCodes: [],
       presenceByPlayer: {}, presenceCodes: {}, progressValue: "0/?",
       activatedAt: m10.activatedAt || now, startedAt: null,
@@ -2187,6 +2235,7 @@ async function processTriangulationScan(
   let result = null;
 
   await db.runTransaction(async tx => {
+    await assertV3Running(tx, sessionRef);
     const [
       sessionSnap,
       missionSnap,
@@ -2234,6 +2283,7 @@ async function processTriangulationScan(
       return;
     }
 
+    if(session.classicV3 && status === "FAILED") {result={handled:true,expired:true};return;}
     const now = Timestamp.now();
 
     const durationMinutes =
@@ -2402,6 +2452,7 @@ async function processTriangulationScan(
       const points =
         Number(mission.pointsAgency || 70);
 
+      if(V3.context.getStore()?.session?.classicV3) tx.set(sessionRef.collection("agencyAwards").doc(`M15-${player.agencyId}`),{missionId:"M15",agencyId:player.agencyId,points:Number(MISSION.M15.pointsAgency||0),completedAt:now});
       tx.set(
         scoreRef,
         {
@@ -2431,7 +2482,7 @@ async function processTriangulationScan(
             : {};
 
         if (
-          !["COMPLETE", "FAILED"].includes(
+          !["ACTIVE", "READY", "COMPLETE", "FAILED"].includes(
             clean(flash.status).toUpperCase()
           )
         ) {
@@ -2440,13 +2491,9 @@ async function processTriangulationScan(
             {
               missionId: "M11",
               agencyId: player.agencyId,
-              status: "ACTIVE",
-              startedAt: now,
-              startedGameElapsedMs:
-                gameElapsedMs(
-                  session,
-                  now.toMillis()
-                ),
+              status: "PREPARING",
+              startedAt: null,
+              startedGameElapsedMs: null,
               durationMinutes:
                 Number(
                   MISSION.M11.durationMinutes ||
@@ -2600,11 +2647,12 @@ async function activateFlashTransmissionForAgency(
   // The roster, clock, assignment and private codes share one transaction.
   // Concurrent activations re-read the winner instead of replacing its codes.
   return db.runTransaction(async tx => {
-  const [sessionSnap, m11Snap, secretSnap, runtimeSnap, gateSnap, eventSnap] = await Promise.all([
+  const [sessionSnap, m11Snap, secretSnap, runtimeSnap, gateSnap, eventSnap, scenarioSnap] = await Promise.all([
     tx.get(sessionRef), tx.get(m11Ref), tx.get(secretRef),
     tx.get(db.collection("runtime").doc("active")),
     tx.get(sessionRef.collection("agencyMissions").doc(`M15-${agencyId}`)),
-    tx.get(sessionRef.collection("events").doc(`FLASH_EXCHANGE_ACTIVATED__${agencyId}`))
+    tx.get(sessionRef.collection("events").doc(`FLASH_EXCHANGE_ACTIVATED__${agencyId}`)),
+    tx.get(sessionRef.collection("admin").doc("scenarioV3"))
   ]);
 
   if (!sessionSnap.exists) {
@@ -2614,7 +2662,7 @@ async function activateFlashTransmissionForAgency(
     };
   }
 
-  const activationSession = sessionSnap.data();
+  const activationSession = {...sessionSnap.data(), eligibleRoster: scenarioSnap.exists ? scenarioSnap.data().eligibleRoster : null};
   if (activationSession.status !== "RUNNING") return { activated: false, reason: "NOT_RUNNING" };
   if (registration.hasExplicitMode(activationSession) &&
       (!runtimeSnap.exists || runtimeSnap.data().sessionId !== sessionId || runtimeSnap.data().status !== "RUNNING")) {
@@ -2633,7 +2681,7 @@ async function activateFlashTransmissionForAgency(
     ).toUpperCase();
 
   if (
-    currentStatus === "ACTIVE"
+    (currentStatus === "ACTIVE" && !activationSession.classicV3) || ((currentStatus === "ACTIVE" || currentStatus === "READY") && secretSnap.exists && Object.keys(current.assignments || {}).length > 0)
   ) {
     return {
       activated: false,
@@ -2685,6 +2733,7 @@ async function activateFlashTransmissionForAgency(
           ? claimedPlayers
           : allPlayers
     )
+      .filter(p => !activationSession.classicV3 || activationSession.eligibleRoster?.[agencyId]?.includes(p.id))
       .sort(
         (a, b) =>
           String(
@@ -2785,13 +2834,13 @@ async function activateFlashTransmissionForAgency(
     );
 
   const deliveriesByPlayer = {};
-
-  cycle.forEach(
+  const cells = activationSession.classicV3?.flashMode === "CELLS" ? V3.cellGroups(cycle) : null;
+  for (const exchangeCycle of cells || [cycle]) exchangeCycle.forEach(
     (holderId, index) => {
       const recipientId =
-        cycle[
+        exchangeCycle[
           (index + 1) %
-          cycle.length
+          exchangeCycle.length
         ];
 
       const recipient =
@@ -2871,21 +2920,22 @@ async function activateFlashTransmissionForAgency(
         "CODE_EXCHANGE_V2",
 
       status:
-        "ACTIVE",
+        activationSession.classicV3 ? "READY" : "ACTIVE",
 
       durationMinutes:
-        15,
+        Number(MISSION.M11.durationMinutes || 15),
 
       startedAt:
-        now,
+        activationSession.classicV3 ? null : now,
 
       startedGameElapsedMs:
-        gameElapsedMs(
+        activationSession.classicV3 ? null : gameElapsedMs(
           session,
           now.toMillis()
         ),
 
       assignments,
+      ...(cells ? { cells, completedCells: [] } : {}),
 
       requiredParticipants:
         players.length,
@@ -3883,7 +3933,7 @@ async function ensureRendezvousExpiration(
     }
 
     const durationMs =
-      300 * 1000;
+      Number(m10.windowSeconds || 300) * 1000;
 
     const remainingMs =
       Math.max(
@@ -4875,7 +4925,7 @@ function buildAdaptiveIntelNetwork(selected, missionId, mission, offsetSeed = 1)
     const holderCount = targetRows[targetValue].holders.length;
     const objective = {
       answer: targetValue,
-      hint: intelHint(targetValue, mission.hintMode),
+      hint: V3.uniqueHint(targetValue, targets, value => intelHint(value, mission.hintMode)),
       holderCount,
       targetType: missionId === "M08" ? "COURIER_PASSWORD" : "OPERATION_CODE"
     };
@@ -4912,9 +4962,18 @@ function safeIntelNetworkSummary(network) {
 }
 
 exports.createSession = onCall(async request => {
+  Object.assign(V3.context.getStore(), {session:null,missions:null});
   await refreshMissionConfig();
   requireOrganizer(request);
   const creationContext = await sessionCreation.preflight(request);
+  let classicManifest = null;
+  if (request.data?.classicV3) {
+    if (request.data.checkmateLetters !== undefined) throw new HttpsError("invalid-argument", "Classic V3 utilise les quatre preuves Checkmate, pas la variante lettres.");
+    if (request.data.participationMode !== "EXPLICIT_V1") throw new HttpsError("invalid-argument", "V3 exige une participation explicite.");
+    try { classicManifest = V3.manifest(request.data.classicV3, MISSION); }
+    catch (error) { throw new HttpsError("invalid-argument", error.message); }
+    V3.context.getStore().missions = classicManifest.missions;
+  }
   if (creationContext.result) return creationContext.result;
   const playerCount = Number(request.data && request.data.playerCount);
   const configSnap = await db.collection("config").doc("app").get();
@@ -4922,7 +4981,7 @@ exports.createSession = onCall(async request => {
   // Lot 03b: opt-in only; existing/default sessions keep the legacy flow.
   let registrationFields;
   try {
-    registrationFields = registration.creationFields(request.data || {}, Timestamp.now().toMillis(), appConfig);
+    registrationFields = registration.creationFields(classicManifest ? {...request.data, participantCapacity: Number(request.data.playerCount)} : (request.data || {}), Timestamp.now().toMillis(), appConfig);
   } catch (_) {
     throw new HttpsError("invalid-argument", "Mode ou capacité d'inscription non pris en charge.");
   }
@@ -4938,11 +4997,16 @@ exports.createSession = onCall(async request => {
     appConfig.maxPlayers || 120
   );
 
-  const [agentsSnap, intelSnap, agenciesSnap] = await Promise.all([
+  const [agentsSnap, intelSnap, agenciesSnap, classicLocations] = await Promise.all([
     db.collection("agents").get(),
     db.collection("intelPool").get(),
-    db.collection("agencies").get()
+    db.collection("agencies").get(),
+    db.collection("locations").get()
   ]);
+  if(classicManifest) {
+    const active=new Set(classicLocations.docs.filter(d=>d.data().enabled!==false&&clean(d.data().name)).map(d=>d.id));
+    if(FLASH_LOCATION_IDS.some(id=>!active.has(id)))throw new HttpsError("failed-precondition","Les dix postes D01 à D10 doivent être actifs et nommés avant la création V3.");
+  }
 
   const agents = agentsSnap.docs
     .map(doc => ({ id: doc.id, ...doc.data() }))
@@ -5037,7 +5101,9 @@ exports.createSession = onCall(async request => {
     routesAssignedAt08: now
   };
 
+  if (classicManifest) batch.set(sessionRef.collection("admin").doc("scenarioV3"), classicManifest);
   batch.set(sessionRef, {
+    ...(classicManifest ? { classicV3: V3.publicManifest(classicManifest, publicMissionMeta()), buildVersion: V3.VERSION } : {}),
     sessionId,
     ...registrationFields.session,
     ...(checkmateSetup ? { checkmateLetters: checkmateSetup.rule } : {}),
@@ -5376,9 +5442,18 @@ exports.startSession = onCall(async request => {
     }
 
     const now = Timestamp.now();
+    let eligibleRoster = null;
+    if (session.classicV3) {
+      const players = await tx.get(sessionRef.collection("players"));
+      eligibleRoster = Object.fromEntries(AGENCY_ORDER.map(a => [a, players.docs.filter(d => d.data().agencyId === a && d.data().participation?.status === "ACTIVE").map(d => d.id).sort()]));
+      if (Object.values(eligibleRoster).some(ids => ids.length < 2)) throw new HttpsError("failed-precondition", "Activez au moins deux cartes par agence avant le départ.");
+      if (Object.values(eligibleRoster).flat().length !== session.playerCount) throw new HttpsError("failed-precondition", "Toutes les cartes prévues doivent être activées avant de figer les effectifs.");
+    }
     await fullCell.prepareAtStart({ tx, sessionRef, session, now, HttpsError });
+    if(eligibleRoster) tx.set(sessionRef.collection("admin").doc("scenarioV3"),{eligibleRoster},{merge:true});
     tx.update(sessionRef, {
       status: "RUNNING",
+      ...(eligibleRoster ? { eligibleCounts:Object.fromEntries(Object.entries(eligibleRoster).map(([id,ids])=>[id,ids.length])), rosterLockedAt: now } : {}),
       startedAt: session.startedAt || now,
       pausedAt: null,
       totalPausedMs: Number(session.totalPausedMs || 0)
@@ -6850,7 +6925,7 @@ async function processEyesOnlyTelegramScan(
 
   await db.runTransaction(
     async tx => {
-
+      await assertV3Running(tx, sessionRef);
       const playerSnap =
         await tx.get(playerRef);
 
@@ -6971,12 +7046,14 @@ async function processEyesOnlyTelegramScan(
         return;
       }
 
+      const telegramText = "Transmission fragmentée : " + Array.from(normalizeAnswer(MISSION.M04.answer || "FALCON")).map(ch => /[A-Z]/.test(ch) ? String(ch.charCodeAt(0)-64).padStart(2,"0") : ch).join(" · ") + ". Clé : A = 01. Décryptez le mot de passe puis transmettez-le dans Eyes Only.";
       const firstTelegram =
         !state.telegramReceivedAt;
 
       tx.update(
         playerRef,
         {
+          secretDocuments: { ...(player.secretDocuments || {}), M04: { title: "Télégramme Eyes Only", text: telegramText, receivedAt: state.telegramReceivedAt || now } },
           missions: {
             ...normalized.missions,
 
@@ -7024,9 +7101,7 @@ async function processEyesOnlyTelegramScan(
               "TÉLÉGRAMME CONFIDENTIEL",
 
             message:
-              "Transmission fragmentée : 06 · 01 · 12 · 03 · 15 · 14. " +
-              "Clé : A = 01. " +
-              "Décryptez le mot de passe puis transmettez-le dans Eyes Only.",
+              telegramText,
 
             sourceType:
               "MISSION",
@@ -7064,7 +7139,7 @@ async function processEyesOnlyTelegramScan(
 }
 
 
-exports.scanLocation = onCall(async request => {
+exports.scanLocation = onCall(async function scanLocationV3(request) {
   await refreshMissionConfig();
   requireAuth(request);
   await departures.guard(request);
@@ -7082,9 +7157,11 @@ exports.scanLocation = onCall(async request => {
   const location = routedScan.location;
   const selectedMissionId = routedScan.missionId;
   const routeAllows = id => selectedMissionId === null || selectedMissionId === id;
+  if(V3.context.getStore()?.session?.classicV3 && selectedMissionId === "M15") await ensureTriangulationExpiration(sessionId,player.agencyId);
 
   await logEvent(sessionId, {
     type: "LOCATION_SCAN",
+    operationId: clean(request.data.operationId),
     ...(selectedMissionId ? { missionId: selectedMissionId } : {}),
     locationId,
     playerId,
@@ -7144,7 +7221,7 @@ exports.scanLocation = onCall(async request => {
         ? (race.historicalCompletion ? "Course Express était déjà accomplie. Aucun gain recalculé."
           : race.alreadyComplete ? "Gain Course Express déjà enregistré. Aucun nouveau versement."
           : `+${race.points} points personnels ajoutés à votre dossier.` +
-            (Number.isFinite(race.agencyPoints) ? ` +${Number(race.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "")) +
+            (Number.isFinite(race.agencyPoints) ? ` +${Number(race.agencyPoints.toFixed(2))} points agence${V3.context.getStore()?.session?.classicV3 ? " (brut ; ajustement au classement)" : " (prorata appliqué à ce gain)"}.` : "")) +
           (race.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
         : assignedReminder || `${race.required - race.count} QR distinct${race.required - race.count > 1 ? "s" : ""} encore à trouver.`
     }) };
@@ -7159,6 +7236,7 @@ exports.scanLocation = onCall(async request => {
     ) : null;
 
   if (triangulation && triangulation.handled) {
+    if(triangulation.expired) return {ok:true,location,operation:operationBase("M15",location,{screenType:"INFO",tone:"error",stateLabel:"DÉLAI EXPIRÉ",message:"Triangulation expirée.",instruction:"Poursuivez la chaîne collective. Seule la régie peut autoriser une nouvelle tentative."})};
     if (triangulation.rejected) {
       return {
         ok: true,
@@ -7556,7 +7634,7 @@ exports.scanLocation = onCall(async request => {
           instruction: (sequence.historicalCompletion ? "Safe Route était déjà accomplie. Aucun gain recalculé."
             : sequence.alreadyComplete ? "Gain Safe Route déjà enregistré. Aucun nouveau versement."
             : `+${sequence.points ?? MISSION.M05.pointsAgent} points personnels ajoutés à votre dossier.` +
-              (Number.isFinite(sequence.agencyPoints) ? ` +${Number(sequence.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "")) +
+              (Number.isFinite(sequence.agencyPoints) ? ` +${Number(sequence.agencyPoints.toFixed(2))} points agence${V3.context.getStore()?.session?.classicV3 ? " (brut ; ajustement au classement)" : " (prorata appliqué à ce gain)"}.` : "")) +
             (sequence.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
         })
       };
@@ -7605,7 +7683,7 @@ exports.scanLocation = onCall(async request => {
       instruction: "Décodez la séquence puis transmettez le nom de la ville.",
       prompt: "Quelle ville est transmise par la station ?",
       answerEnabled: true,
-      transmission: "2 · 5 · 18 · 12 · 9 · 14",
+      transmission: MISSION.M06.transmission || "2 · 5 · 18 · 12 · 9 · 14",
       decoderHint: "1=A · 2=B · 3=C · … · 26=Z"
     });
   } else if (routeAllows("M03") && normalized.missions.M03.status === "ACTIVE" && locationId === MISSION.M03.locationId) {
@@ -7621,7 +7699,7 @@ exports.scanLocation = onCall(async request => {
       message: "Dead Drop Alpha est enregistré dans votre dossier.",
       instruction: `+${deadDropResult.points} points personnels ajoutés à votre dossier.` +
         (Number.isFinite(deadDropResult.agencyPoints)
-          ? ` +${Number(deadDropResult.agencyPoints.toFixed(2))} points agence (prorata appliqué à ce gain).` : "") +
+          ? ` +${Number(deadDropResult.agencyPoints.toFixed(2))} points agence${V3.context.getStore()?.session?.classicV3 ? " (brut ; ajustement au classement)" : " (prorata appliqué à ce gain)"}.` : "") +
         (deadDropResult.nextMissionPending ? " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas." : "")
     });
   }
@@ -7913,8 +7991,7 @@ exports.submitMissionAnswer = onCall(async request => {
                 0
               ) + 1,
 
-            lastInput:
-              answer
+            lastInput: "[REDACTED]"
           };
 
           tx.set(
@@ -7962,11 +8039,22 @@ exports.submitMissionAnswer = onCall(async request => {
         complete =
           validatedCount >=
           required;
+        const cells = Array.isArray(state.cells) ? state.cells : null;
+        const completedCells = cells ? cells.map((ids,i)=>ids.every(id=>assignments[id]?.validated===true)?i:null).filter(i=>i!==null) : [];
+        const newlyCompletedCells = completedCells.filter(i=>!(state.completedCells||[]).includes(i));
+        const cellDelta = newlyCompletedCells.length * 25;
+        if(cells && cellDelta) {
+          const score=scoreSnap.data();
+          tx.set(scoreRef,{...score,score:Number(score.score||0)+cellDelta,agencyBonus:Number(score.agencyBonus||0)+cellDelta,updatedAt:now});
+          for(const cell of newlyCompletedCells) tx.set(sessionRef.collection("agencyAwards").doc(`M11-${player.agencyId}-cell-${cell}`),{missionId:"M11",agencyId:player.agencyId,cell,points:25,completedAt:now});
+        }
+
 
         tx.set(
           missionRef,
           {
             assignments,
+            ...(cells ? {completedCells} : {}),
 
             validatedCount,
 
@@ -7984,7 +8072,7 @@ exports.submitMissionAnswer = onCall(async request => {
                 : null,
 
             pointsAwarded:
-              complete
+              cells ? completedCells.length * 25 : complete
                 ? Number(
                     MISSION.M11.pointsAgency ||
                     100
@@ -8022,8 +8110,7 @@ exports.submitMissionAnswer = onCall(async request => {
         );
 
         if (complete) {
-          const points =
-            Number(
+          const points = cells ? 0 : Number(
               MISSION.M11.pointsAgency ||
               100
             );
@@ -8033,7 +8120,8 @@ exports.submitMissionAnswer = onCall(async request => {
               ? scoreSnap.data()
               : {};
 
-          tx.set(
+          if (!cells && V3.context.getStore()?.session?.classicV3) tx.set(sessionRef.collection("agencyAwards").doc(`M11-${player.agencyId}`),{missionId:"M11",agencyId:player.agencyId,points,completedAt:now});
+          if (!cells) tx.set(
             scoreRef,
             {
               agencyId:
@@ -8280,7 +8368,7 @@ exports.submitMissionAnswer = onCall(async request => {
           ? "Quelle ville est transmise par la station ?"
           : "Quel est le nom de code indiqué sur le document ?",
         answerEnabled: true,
-        transmission: missionId === "M06" ? "2 · 5 · 18 · 12 · 9 · 14" : "",
+        transmission: missionId === "M06" ? (MISSION.M06.transmission || "2 · 5 · 18 · 12 · 9 · 14") : "",
         decoderHint: missionId === "M06" ? "1=A · 2=B · 3=C · … · 26=Z" : ""
       })
     };
@@ -8809,6 +8897,7 @@ exports.submitCheckmate = onCall(async request => {
   let success = false;
 
   await db.runTransaction(async tx => {
+    await assertV3Running(tx, sessionRef);
     const [missionSnap, scoreSnap] = await Promise.all([
       tx.get(missionRef),
       tx.get(scoreRef)
@@ -8853,7 +8942,8 @@ exports.submitCheckmate = onCall(async request => {
       lastSubmission: { target, location, time, code },
       pointsAwarded: MISSION.M12.pointsAgency
     });
-    tx.set(scoreRef, {
+    if(V3.context.getStore()?.session?.classicV3) tx.set(sessionRef.collection("agencyAwards").doc(`M12-${player.agencyId}`),{missionId:"M12",agencyId:player.agencyId,points:Number(MISSION.M12.pointsAgency||0),completedAt:now});
+      tx.set(scoreRef, {
       agencyId: player.agencyId,
       score: Number(score.score || 0) + MISSION.M12.pointsAgency,
       personalPoints: Number(score.personalPoints || 0),
@@ -9388,12 +9478,12 @@ function numbersStationResponse(result) {
         message: "Le code transmis n'est pas reconnu.",
         instruction: "Reprenez la séquence avec la clé alphabétique puis essayez à nouveau.",
         prompt: "Quelle ville est transmise par la station ?", answerEnabled: true,
-        transmission: "2 · 5 · 18 · 12 · 9 · 14", decoderHint: "1=A · 2=B · 3=C · … · 26=Z" }) };
+        transmission: MISSION.M06.transmission || "2 · 5 · 18 · 12 · 9 · 14", decoderHint: "1=A · 2=B · 3=C · … · 26=Z" }) };
   }
   const contribution = Number.isFinite(result.agencyPoints) ? Number(result.agencyPoints.toFixed(2)) : 0;
   let instruction = result.historicalCompletion ? "Numbers Station était déjà accomplie. Aucun gain recalculé."
     : result.alreadyComplete ? `Gain déjà enregistré : ${result.points} points personnels et ${contribution} points agence. Aucun nouveau versement.`
-    : `+${result.points} points personnels ajoutés à votre dossier. +${contribution} points agence (prorata appliqué à ce gain).`;
+    : `+${result.points} points personnels ajoutés à votre dossier. +${contribution} points agence${V3.context.getStore()?.session?.classicV3 ? " (brut ; ajustement au classement)" : " (prorata appliqué à ce gain)"}.`;
   if (result.nextMissionPending) instruction += " Gain enregistré ; contactez l'organisateur si la mission suivante ne démarre pas.";
   return { ok: true, status: "SUCCESS", alreadyComplete: !!result.alreadyComplete,
     nextMissionPending: !!result.nextMissionPending,
@@ -9564,3 +9654,55 @@ exports.syncCheckmateLettersOnSession = onDocumentWritten({
 
 // Server-bound agency grant. Security Rules also verify live ownership.
 exports.prepareAgencyMissionAccess = onCall(require("./lib/agency-access").createAgencyAccess({ db, Timestamp, HttpsError }));
+
+// Classic V3 controls never accept a score amount or mutate historical sessions.
+const classicV3Control = require("./lib/classic-v3-control").createControl({db, Timestamp, HttpsError, gameElapsedMs});
+exports.classicV3Command = onCall(classicV3Control.command);
+exports.classicV3Report = onCall(classicV3Control.report);
+exports.classicV3Reveal = onCall(classicV3Control.reveal);
+exports.classicV3Heartbeat = onCall(classicV3Control.heartbeat);
+exports.classicV3Build = onCall(async request => { requireOrganizer(request); return {version: V3.VERSION, rulesVersion: "classic-v3-rc1", humanValidated: false}; });
+
+const classicScanOperation = require("./lib/scan-operation").createScanOperation({db,Timestamp,HttpsError});
+
+async function assertV3Running(tx, sessionRef) {
+  if(!V3.context.getStore()?.session?.classicV3)return;
+  const ctx=V3.context.getStore();
+  const snap=await tx.get(sessionRef);
+  if(ctx.playerId) {
+    const player=await tx.get(sessionRef.collection("players").doc(ctx.playerId));
+    if(!player.exists||player.data().uid!==ctx.uid||player.data().participation?.status!=="ACTIVE")throw new HttpsError("permission-denied","Terminal non autorisé.");
+  }
+  if(!snap.exists||snap.data().status!=="RUNNING")throw new HttpsError("failed-precondition","La partie n'est plus en cours.");
+}
+
+exports.classicV3PrepareFlash = onCall(async request => {
+  requireOrganizer(request);
+  const d=request.data||{};
+  if(!V3.context.getStore()?.session?.classicV3 || !AGENCY_ORDER.includes(d.agencyId) || typeof d.reason!=="string" || d.reason.trim().length<5)throw new HttpsError("invalid-argument","Session V3, agence et motif requis.");
+  const result=await activateFlashTransmissionForAgency(d.sessionId,d.agencyId);
+  await logEvent(d.sessionId,{type:"ORGANIZER_INTERVENTION",operatorUid:request.auth.uid,action:"PREPARE_FLASH",missionId:"M11",agencyId:d.agencyId,reason:d.reason.trim().slice(0,500),pointsDelta:0});
+  return {ok:true,...result};
+});
+
+exports.classicV3RejectContact = onCall(async request => {
+  requireAuth(request);
+  const d=request.data||{};
+  if(!V3.context.getStore()?.session?.classicV3 || !/^[A-Za-z0-9_-]{1,128}$/.test(d.contactId||"") || !/^[A-Za-z0-9_-]{1,128}$/.test(d.playerId||""))throw new HttpsError("invalid-argument","Demande V3 invalide.");
+  const ref=db.collection("sessions").doc(d.sessionId), contactRef=ref.collection("contacts").doc(d.contactId);
+  return db.runTransaction(async tx=>{
+    await assertV3Running(tx,ref);
+    const snap=await tx.get(contactRef);
+    if(!snap.exists)throw new HttpsError("not-found","Demande introuvable.");
+    const c=snap.data();
+    if(c.sourceMission!=="M07" || !(c.participantIds||[]).includes(d.playerId) || c.requestedByPlayerId===d.playerId)throw new HttpsError("permission-denied","Seul le destinataire peut refuser.");
+    if(c.status==="REJECTED")return {ok:true,status:"REJECTED",message:"Contact déjà refusé."};
+    if(c.status!=="PENDING")throw new HttpsError("failed-precondition","Cette demande n'est plus en attente.");
+    const now=Timestamp.now();
+    tx.update(contactRef,{status:"REJECTED",rejectedAt:now});
+    tx.set(ref.collection("players").doc(d.playerId).collection("notifications").doc(d.contactId),{status:"REJECTED",read:true,rejectedAt:now},{merge:true});
+    tx.set(ref.collection("players").doc(c.requestedByPlayerId).collection("notifications").doc(`DECLINED_${d.contactId}`),{type:"CONTACT_RESULT",category:"MISSION",missionId:"M07",status:"REJECTED",title:"Contact refusé",message:"Votre interlocuteur a refusé la demande. Rencontrez un autre agent éligible.",read:false,createdAt:now});
+    tx.set(ref.collection("events").doc(`CONTACT_DECLINED_${d.contactId}`),{type:"CONTACT_DECLINED",missionId:"M07",contactId:d.contactId,playerId:d.playerId,createdAt:now});
+    return {ok:true,status:"REJECTED",message:"Contact refusé, aucun point modifié."};
+  });
+});

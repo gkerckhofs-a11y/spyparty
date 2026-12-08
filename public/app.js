@@ -160,6 +160,7 @@ let currentNotifications = [];
 let notificationSnapshotInitialized = false;
 let missionFeedback = null;
 let playerUnsubs = [];
+let serverClockOffsetMs = 0, lastHeartbeatMs = 0, finalV3Session = "", finalV3Rows = null;
 let organizerUnsubs = [];
 let playerTimer = null;
 let organizerTimer = null;
@@ -218,6 +219,7 @@ function renderLoading(text = "Initialisation du terminal…") {
 }
 
 function stopPlayerListeners() {
+  finalV3Session="";finalV3Rows=null;
   if (typeof collectedInfoPlayer !== "undefined") { collectedInfoPlayer?.dispose(); collectedInfoPlayer = null; }
   playerUnsubs.forEach(fn => {
     try { fn(); } catch (_) {}
@@ -286,7 +288,7 @@ function timestampMs(value) {
 function elapsedMs(session) {
   if (!session || !session.startedAt) return 0;
   const started = timestampMs(session.startedAt);
-  let end = Date.now();
+  let end = Date.now() + (typeof serverClockOffsetMs === "number" ? serverClockOffsetMs : 0);
   if (session.status === "PAUSED") end = timestampMs(session.pausedAt) || end;
   if (session.status === "FINISHED") end = timestampMs(session.endedAt) || end;
   return Math.max(0, end - started - Number(session.totalPausedMs || 0));
@@ -561,7 +563,7 @@ function personalMissionActionHtml(missionId, state) {
       return `
         <div class="notice compact mission-objective">
           <strong>TÉLÉGRAMME REÇU.</strong><br>
-          Consultez vos Notifications,
+          Consultez le Dossier secret du Terminal,
           décryptez le message puis transmettez
           le mot de passe.
         </div>
@@ -653,7 +655,7 @@ function personalMissionActionHtml(missionId, state) {
     if (state && state.lastLocation) {
       return `
         <div class="mission-form">
-          <div class="transmission">2 · 5 · 18 · 12 · 9 · 14</div>
+          <div class="transmission">${esc(meta.transmission || "2 · 5 · 18 · 12 · 9 · 14")}</div>
           <div class="decoder">1=A · 2=B · … · 26=Z</div>
           <label class="eyebrow">VILLE DÉCODÉE</label>
           <input class="input compact-input" id="answer-M06" placeholder="VILLE" autocomplete="off" autocapitalize="characters">
@@ -1328,6 +1330,16 @@ function agencyOperationHtml() {
 
 
 function renderFinalResultsScreen() {
+  if(currentSession?.classicV3) {
+    const host=document.getElementById("missionBoard"); if(!host)return;
+    host.innerHTML='<section class="card"><h2>Partie terminée</h2><p>Les actions sont arrêtées. Le classement sera affiché après révélation par la régie.</p><div id="v3-final-ranking" class="v3-table-scroll"></div></section>';
+    const sid=currentPlayerSessionId;
+    if(finalV3Rows)SpyClassicV3.ranking(document.getElementById("v3-final-ranking"),finalV3Rows);
+    if(finalV3Session!==sid){finalV3Session=sid;playerUnsubs.push(db.collection("sessions").doc(sid).collection("public").doc("resultsV3").onSnapshot(snap=>{
+      const target=document.getElementById("v3-final-ranking");if(snap.exists&&target&&currentPlayerSessionId===sid){finalV3Rows=snap.data().ranking;SpyClassicV3.ranking(target,finalV3Rows);}
+    }));}
+    return;
+  }
 
   if (
     !currentSession ||
@@ -1553,6 +1565,7 @@ function renderFinalResultsScreen() {
 
 
 function renderMissionBoard() {
+  window.SpyClassicV3?.player({host:document.getElementById("classicAgencyReady"),session:currentSession,player:currentPlayer,missions:currentAgencyMissions,call,sessionId:currentPlayerSessionId,playerId:currentPlayerId,errorText});
   const box = document.getElementById("missionBoard");
   if (!box || !currentPlayer) return;
 
@@ -1891,6 +1904,7 @@ function renderNotifications() {
           <strong>AUTHENTIFICATION ÉTRANGÈRE</strong><br>
           Agent ${esc(row.fromCode)} · ${esc(row.fromAgency || "")}
           <button class="button primary notification-action" data-contact="${esc(row.contactId)}">CONFIRMER LE CONTACT</button>
+          ${currentSession?.classicV3 ? `<button class="button notification-action" data-reject-contact="${esc(row.contactId)}">REFUSER</button>` : ""}
         </div>
       `;
     }).join("")}
@@ -1915,6 +1929,8 @@ function renderNotifications() {
   ` : `<p class="muted">Aucune transmission reçue pour le moment.</p>`;
 
   box.innerHTML = `${pendingHtml}${feedHtml}`;
+  const urgent = document.getElementById("classicPendingContacts");
+  if(urgent) {urgent.innerHTML=pendingHtml;urgent.hidden=!pending.length;}
   updateNotificationBadge();
 }
 
@@ -2973,7 +2989,7 @@ function renderOrganizerDashboard() {
             <p class="muted">Effectif prévu : 12 à 120 joueurs. Choisissez ci-dessous le mode de la nouvelle partie. En mode de test, la capacité maximale est distincte de cette prévision.</p>
             <input id="count" class="input" type="number" min="12" max="120" value="40">
             <div id="randomRouteSettings08" style="margin-top:12px">
-              <label for="randomMissionCount08" class="muted" style="display:block;margin-bottom:6px">Missions personnelles aléatoires par joueur (0 à 10)</label>
+              <label for="randomMissionCount08" class="muted" style="display:block;margin-bottom:6px">M01 + 9 missions personnelles</label>
               <input id="randomMissionCount08"
                 class="input"
                 type="number"
@@ -3198,6 +3214,8 @@ function renderOrganizerDashboard() {
 
   window.SpyRecovery?.mountOrganizer({ call, getSessionId: () => currentOrgSessionId });
 
+  window.SpyClassicV3?.organizer({host:app.querySelector(".wrap"),call,getSessionId:()=>currentOrgSessionId,errorText});
+  const orgFeedback=document.getElementById("orgMessage");document.getElementById("sessionState")?.parentElement.append(orgFeedback);
   loadOrganizerSettings();
 
   const runtimeUnsub = db.collection("runtime").doc("active").onSnapshot(snap => {
@@ -3311,8 +3329,8 @@ async function refreshOrganizerAgentTestData(
             <td>
               ${
                 row.connected
-                  ? '<span class="badge live">CONNECTÉ</span>'
-                  : '<span class="badge">DISPONIBLE</span>'
+                  ? '<span class="badge live">CARTE ACTIVÉE</span>'
+                  : '<span class="badge">EN ATTENTE D’ACTIVATION</span>'
               }
             </td>
 
@@ -3906,7 +3924,8 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
 
           <section class="card">
             <div class="eyebrow">RENSEIGNEMENTS</div>
-            <h2>Votre dossier de renseignement</h2>
+            <h2>Dossier secret</h2>
+            <div id="classicSecretDocuments"></div>
             <div id="acquiredIntel"></div>
             <p class="muted">Informations confidentielles, renseignements obtenus en mission et transmissions de votre agence.</p>
           </section>
@@ -3928,6 +3947,8 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
         </div>
 
         <div data-panel="missions" id="player-panel-missions" hidden>
+          <section id="classicPendingContacts" class="card" hidden></section>
+          <section id="classicAgencyReady" class="card" hidden></section>
           <section class="card mission-board-card">
             <div class="eyebrow">Briefing opérationnel</div>
             <h2>Votre mission</h2>
@@ -4145,6 +4166,10 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
   playerUnsubs.push(watch(sessionRef, snap => {
     if (!snap.exists) return;
     currentSession = snap.data();
+    if(currentSession.classicV3) {
+      applyMissionMeta(currentSession.classicV3.missions);
+      syncClassicClock(sessionId,playerId);
+    }
     departureControls?.refresh();
     refreshCollectedInfoPlayer();
 
@@ -4213,6 +4238,7 @@ function renderPlayerTerminal(sessionId, playerId, initialPlayer) {
     if (terminalClosed || superseded) return;
     updatePlayerHeader();
     refreshTimedMissionCard();
+    if(currentSession?.classicV3 && Date.now()-lastHeartbeatMs>60000 && document.visibilityState!=="hidden") syncClassicClock(sessionId,playerId);
   }, 1000);
 
   if (initialTab === "missions") switchTab("missions");
@@ -4598,6 +4624,10 @@ async function handleNotificationAction(event) {
       return;
     }
 
+    if(button.dataset.rejectContact) {
+      const response=await call("classicV3RejectContact")({sessionId,playerId,contactId:button.dataset.rejectContact});
+      switchTab("missions");missionMessage(response.data.message,"pending");return;
+    }
     const response = await call("confirmForeignContact")({
       sessionId,
       playerId,
@@ -4635,7 +4665,7 @@ async function renderLocation(sessionId, playerId, player, locationScan, selecte
           ? renderLocation(sessionId, playerId, player, scanFields, missionId) : undefined });
       return;
     }
-    const result = await call("scanLocation")({ sessionId, playerId, ...scanFields, missionId: selectedMissionId });
+    const result = await call("scanLocation")({ sessionId, playerId, ...scanFields, missionId: selectedMissionId, ...(globalThis.SpyClassicV3 ? { operationId: globalThis.SpyClassicV3.operationId() } : {}) });
     if (generation !== locationRenderGeneration) return;
     if (result.data?.operation?.missionId !== selectedMissionId) throw new Error("Le serveur n'a pas confirmé la mission choisie. Revenez au terminal.");
     renderOperationScreen(sessionId, playerId, player, result.data.location || { id: locationId }, result.data.operation);
@@ -4847,4 +4877,11 @@ function refreshCollectedInfoPlayer() {
       status: currentSession?.status, config: currentSession?.collectedInfo })
   });
   collectedInfoPlayer?.refresh();
+}
+
+function syncClassicClock(sessionId, playerId) {
+  const sent=Date.now();lastHeartbeatMs=sent;
+  call("classicV3Heartbeat")({sessionId,playerId}).then(response=>{
+    if(currentPlayerSessionId===sessionId && Number.isFinite(response.data.serverTimeMs)) serverClockOffsetMs=response.data.serverTimeMs-(sent+Date.now())/2;
+  }).catch(()=>{});
 }

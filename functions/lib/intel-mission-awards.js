@@ -25,10 +25,10 @@ function createIntelMissionAwards({ db, Timestamp, HttpsError, getMission, norma
   }
   function checkReceipt(receipt, sessionId, playerId, missionId, agencyId) {
     if (receipt.schemaVersion !== 1 || receipt.sessionId !== sessionId || receipt.playerId !== playerId || receipt.missionId !== missionId ||
-        receipt.agencyId !== agencyId || receipt.kind !== "PERSONAL" || receipt.policyVersion !== Scoring.SCORE_POLICY_VERSION ||
+        receipt.agencyId !== agencyId || receipt.kind !== "PERSONAL" || ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(receipt.policyVersion) ||
         !Number.isSafeInteger(receipt.agencyParticipantsAtAward) || receipt.agencyParticipantsAtAward < 1 || receipt.agencyParticipantsAtAward > 120) fail("Reçu de renseignement incohérent. Aucun second versement.");
     let calculated;
-    try { calculated = Scoring.calculatePersonalAward({ points: receipt.rawPoints, activeAgencyParticipants: receipt.agencyParticipantsAtAward }); }
+    try { calculated = Scoring.calculatePersonalAward({ points: receipt.rawPoints, activeAgencyParticipants: receipt.agencyParticipantsAtAward, policyVersion: receipt.policyVersion }); }
     catch (_) { fail("Calcul du reçu de renseignement invalide."); }
     for (const key of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (receipt[key] !== calculated[key]) fail("Reçu de renseignement modifié. Aucun gain recalculé.");
     number(receipt.personalPoints); number(receipt.agencyPoints);
@@ -115,14 +115,14 @@ function createIntelMissionAwards({ db, Timestamp, HttpsError, getMission, norma
         return { handled: true, status: "FAIL", completed: false, missionId };
       }
       const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
-      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
+      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), session.classicV3 ? {docs:[ps]} : tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
       if (!scoreSnap.exists) fail("Score d'agence manquant. Aucun total inventé.");
       const score = scoreSnap.data();
       if (score.agencyId !== undefined && score.agencyId !== player.agencyId) fail("Identité du score d'agence incohérente.");
       const rows = roster.docs.map(doc => ({ ...doc.data(), id: doc.id })); let award;
       try {
         if (rows.length > 120 || !rows.some(p => p.id === playerId)) throw new Error("invalid roster");
-        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: Participation.countActiveParticipants(rows, player.agencyId) });
+        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: Scoring.awardParticipantCount(session, rows, player.agencyId) });
       } catch (_) { fail("Effectif ou gain de renseignement invalide. Aucun calcul à partir des téléphones ou des paramètres du joueur."); }
       const personalAfter = add(player.score, award.personalPoints), agencyAfter = add(score.score, award.agencyPoints);
       const contributionAfter = add(score.personalPoints, award.agencyPoints);
