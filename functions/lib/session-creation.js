@@ -88,7 +88,7 @@ function createSessionCreation({ db, Timestamp, HttpsError, getProjectId }) {
         if (data.locationQrMode !== "OPAQUE_V1" || !id(data.locationQrSetId) || data.locationQrSetId.length > 64) fail("invalid-argument", "Choisissez un jeu de QR sécurisé installé.");
       } else if (own("locationQrMode") || own("locationQrSetId")) fail("invalid-argument", "Ce mode conserve les QR historiques ; aucun jeu sécurisé ne doit être transmis.");
     }
-    const fingerprint = hash({ ...(own("checkmateLetters") ? { checkmateLetters: data.checkmateLetters } : {}), mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
+    const fingerprint = hash({ classicV3: data.classicV3 || null, ...(own("checkmateLetters") ? { checkmateLetters: data.checkmateLetters } : {}), mode: meta.mode, projectId: meta.projectId, expectedSessionId: meta.expectedSessionId,
       playerCount: data.playerCount, randomMissionCount: data.randomMissionCount,
       participantCapacity: data.participantCapacity ?? null, participationMode: data.participationMode ?? null,
       locationQrMode: data.locationQrMode ?? null, locationQrSetId: data.locationQrSetId ?? null,

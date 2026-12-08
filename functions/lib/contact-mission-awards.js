@@ -59,10 +59,10 @@ function createContactMissionAwards({ db, Timestamp, HttpsError, getMissions, no
   }
   function checkReceipt(r, sessionId, p, mid) {
     if (r.schemaVersion !== 1 || r.sessionId !== sessionId || r.playerId !== p.id || r.agencyId !== p.agencyId || r.missionId !== mid ||
-        r.kind !== "PERSONAL" || r.policyVersion !== Score.SCORE_POLICY_VERSION || !Number.isSafeInteger(r.agencyParticipantsAtAward) ||
+        r.kind !== "PERSONAL" || ![Score.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(r.policyVersion) || !Number.isSafeInteger(r.agencyParticipantsAtAward) ||
         r.agencyParticipantsAtAward < 1 || r.agencyParticipantsAtAward > 120) fail("Reçu de contact incohérent. Aucun deuxième versement.");
     let expected;
-    try { expected = Score.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward }); }
+    try { expected = Score.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward, policyVersion: r.policyVersion }); }
     catch (_) { fail("Calcul du reçu de contact invalide."); }
     for (const key of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (r[key] !== expected[key]) fail("Montant du reçu de contact incohérent.");
   }

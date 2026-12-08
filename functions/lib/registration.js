@@ -98,6 +98,9 @@ async function claimPreparedParticipant({ db, sessionId, playerId, uid, token, T
         session.registrationRevision < 0 || session.registrationRevision >= Number.MAX_SAFE_INTEGER) {
       throw new HttpsError("failed-precondition", "Capacité d'inscription non initialisée. Préparez une nouvelle session de test.");
     }
+    if (session.classicV3 && session.status !== "READY") {
+      throw new HttpsError("failed-precondition", "Effectif V3 figé au lancement : aucune admission supplémentaire automatique. Contactez la régie.");
+    }
     const [rosterSnap, joinSnap] = await Promise.all([tx.get(playersRef), tx.get(joinRef)]);
     const rows = rosterSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     let summary;

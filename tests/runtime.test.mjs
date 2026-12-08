@@ -1,3 +1,4 @@
+import {registerClassicV3Cases} from './classic-v3-cases.mjs';
 import test from 'node:test';
 import { registerCollectiveSafetyCases } from './collective-safety-cases.mjs';
 import { registerCheckmateLetterCases } from './checkmate-letter-cases.mjs';
@@ -111,6 +112,7 @@ function load(initial={}) {
     exports:{},console,Buffer,URL,URLSearchParams,
     process:{env:{}},
     require(name){
+      if(name==='node:async_hooks'||name==='./lib/classic-v3'||name==='./lib/classic-v3-control'||name==='./lib/scan-operation') return requireBackend(name);
       if(['./lib/agency-access','./lib/registration','./lib/terminal-recovery','./lib/full-cell','./lib/departures','./lib/flash-departures','./lib/contact-departures','./lib/intel-availability','./lib/scan-routing','./lib/location-proof','./lib/location-qr-provisioning','./lib/session-creation','./lib/dead-drop-award','./lib/numbers-station-award','./lib/safe-route-award','./lib/course-express-award','./lib/intel-mission-awards','./lib/contact-mission-awards','./lib/infiltration-award','./lib/checkmate-letters','./lib/collected-info','./lib/course-express-destinations'].includes(name))return requireBackend(name);
       if(name==='firebase-admin')return admin;
       if(name==='crypto'||name==='node:crypto')return crypto;
@@ -235,3 +237,5 @@ registerCollectedInfoCases({ test, assert, load, plain });
 registerCheckmateLetterCases({ test, assert, load, plain });
 
 registerCollectiveSafetyCases({ test, assert, load, plain });
+
+registerClassicV3Cases({test,assert,load,plain});

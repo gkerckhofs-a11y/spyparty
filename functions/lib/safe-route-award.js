@@ -29,10 +29,10 @@ function createSafeRouteAward({ db, Timestamp, HttpsError, getMission, normalize
   }
   function validateReceipt(r, sessionId, playerId, agencyId) {
     if (r.schemaVersion !== 1 || r.missionId !== ID || r.sessionId !== sessionId || r.playerId !== playerId || r.agencyId !== agencyId ||
-        r.kind !== "PERSONAL" || r.policyVersion !== Scoring.SCORE_POLICY_VERSION || !validRoute(r.route) || r.locationId !== r.route[r.route.length - 1] ||
+        r.kind !== "PERSONAL" || ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(r.policyVersion) || !validRoute(r.route) || r.locationId !== r.route[r.route.length - 1] ||
         !Number.isSafeInteger(r.agencyParticipantsAtAward) || r.agencyParticipantsAtAward < 1 || r.agencyParticipantsAtAward > 120) fail("Reçu Safe Route incohérent.");
     let calculation;
-    try { calculation = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward }); }
+    try { calculation = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward, policyVersion: r.policyVersion }); }
     catch (_) { fail("Calcul du reçu Safe Route invalide."); }
     for (const field of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (r[field] !== calculation[field]) fail("Reçu Safe Route modifié. Aucun deuxième gain.");
   }
@@ -96,14 +96,14 @@ function createSafeRouteAward({ db, Timestamp, HttpsError, getMission, normalize
         return { handled: true, complete: false, currentIndex: nextIndex, required: mission.route.length, nextLocation: mission.route[nextIndex] };
       }
       const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
-      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
+      const [scoreSnap, roster] = await Promise.all([tx.get(scoreRef), session.classicV3 ? {docs:[ps]} : tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))]);
       if (!scoreSnap.exists) fail("Score d'agence manquant. Aucun total inventé.");
       const score = scoreSnap.data();
       if (score.agencyId !== undefined && score.agencyId !== player.agencyId) fail("Identité du score incohérente.");
       const rows = roster.docs.map(doc => ({ ...doc.data(), id: doc.id })); let award;
       try {
         if (rows.length > 120 || !rows.some(row => row.id === playerId)) throw new Error("invalid roster");
-        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: P.countActiveParticipants(rows, player.agencyId) });
+        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: Scoring.awardParticipantCount(session, rows, player.agencyId) });
       } catch (_) { fail("Effectif ou gain Safe Route invalide. Aucun calcul depuis les téléphones ou paramètres du joueur."); }
       const personalAfter = add(player.score, award.personalPoints), agencyAfter = add(score.score, award.agencyPoints);
       const contributionsAfter = add(score.personalPoints, award.agencyPoints);

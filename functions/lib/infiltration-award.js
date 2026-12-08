@@ -28,10 +28,10 @@ function createInfiltrationAward({ db, Timestamp, HttpsError, getMission, normal
     if (r.schemaVersion !== 1 || r.sessionId !== sessionId || r.playerId !== playerId || r.missionId !== ID ||
         r.agencyId !== source.agencyId || !Totals.AGENCIES.includes(r.targetAgencyId) || r.targetAgencyId === r.agencyId ||
         typeof r.targetPlayerId !== "string" || r.targetPlayerId === playerId || r.kind !== "PERSONAL" ||
-        r.policyVersion !== Scoring.SCORE_POLICY_VERSION || !Number.isSafeInteger(r.agencyParticipantsAtAward) ||
+        ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(r.policyVersion) || !Number.isSafeInteger(r.agencyParticipantsAtAward) ||
         r.agencyParticipantsAtAward < 1 || r.agencyParticipantsAtAward > 120) fail("Reçu Infiltration incohérent. Aucun deuxième gain.");
     try {
-      const a = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward });
+      const a = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward, policyVersion: r.policyVersion });
       for (const key of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (r[key] !== a[key]) throw new Error("award mismatch");
       const t = Totals.transfer({ source: r.sourceBefore, target: r.targetBefore, sourceAgencyId: r.agencyId,
         targetAgencyId: r.targetAgencyId, agencyContribution: r.agencyPoints, requestedSteal: r.requestedSteal });

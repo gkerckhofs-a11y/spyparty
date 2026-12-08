@@ -877,3 +877,13 @@ body.visual-bg .shell {
 /* The optional route overlay must not cover the fixed navigation. */
 #spyRoute08Fab { bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
 #spyRoute08Panel { bottom: calc(146px + env(safe-area-inset-bottom)) !important; }
+
+/* Classic V3 — keep the original assets and agency palette. */
+.v3-org-nav{display:flex;flex-wrap:wrap;gap:.5rem;position:sticky;top:0;z-index:20;background:#090c10;padding:.75rem 0}
+.v3-org-nav [aria-pressed=true]{border-color:#e2c46d;color:#e2c46d}
+.v3-table-scroll{overflow-x:auto}.v3-ranking{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.v3-ranking th,.v3-ranking td{padding:.6rem;text-align:left;border-bottom:1px solid #53606d}
+.v3-document{padding:1rem;margin:.75rem 0;border:1px solid #bba471;border-left:4px solid #e2c46d;background:#131a23}
+#classicAgencyReady:empty{display:none}#classicAgencyReady{margin-top:1rem}#classicAgencyReady button{margin:.5rem 0}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f6d776;outline-offset:3px}
+.button{min-height:44px}.v3-ranking td{white-space:nowrap}

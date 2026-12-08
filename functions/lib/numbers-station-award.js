@@ -39,10 +39,10 @@ function createNumbersStationAward({ db, Timestamp, HttpsError, getMission, norm
   }
   function checkReceipt(r, sessionId, playerId, agencyId) {
     if (r.schemaVersion !== 1 || r.missionId !== ID || r.sessionId !== sessionId || r.playerId !== playerId || r.agencyId !== agencyId ||
-        r.policyVersion !== Scoring.SCORE_POLICY_VERSION || r.kind !== "PERSONAL" ||
+        ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(r.policyVersion) || r.kind !== "PERSONAL" ||
         !Number.isSafeInteger(r.agencyParticipantsAtAward) || r.agencyParticipantsAtAward < 1 || r.agencyParticipantsAtAward > 120) fail("Reçu Numbers Station incohérent.");
     let expected;
-    try { expected = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward }); }
+    try { expected = Scoring.calculatePersonalAward({ points: r.rawPoints, activeAgencyParticipants: r.agencyParticipantsAtAward, policyVersion: r.policyVersion }); }
     catch (_) { fail("Calcul du reçu Numbers Station invalide."); }
     for (const field of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (r[field] !== expected[field]) fail("Reçu Numbers Station modifié. Aucun second gain.");
     rewardSnapshot(r.intelReward);
@@ -110,7 +110,7 @@ function createNumbersStationAward({ db, Timestamp, HttpsError, getMission, norm
       }
       const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
       const [scoreSnap, roster] = await Promise.all([
-        tx.get(scoreRef), tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))
+        tx.get(scoreRef), session.classicV3 ? {docs:[ps]} : tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))
       ]);
       if (!scoreSnap.exists) fail("Score d'agence manquant. Aucun total inventé.");
       const score = scoreSnap.data();
@@ -119,7 +119,7 @@ function createNumbersStationAward({ db, Timestamp, HttpsError, getMission, norm
       let award;
       try {
         if (rows.length > 120 || !rows.some(row => row.id === playerId)) throw new Error("invalid roster");
-        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: P.countActiveParticipants(rows, player.agencyId) });
+        award = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: Scoring.awardParticipantCount(session, rows, player.agencyId) });
       } catch (_) { fail("Effectif ou gain M06 invalide. Aucun calcul à partir des téléphones ou des caches."); }
       const personalAfter = add(player.score, award.personalPoints), agencyAfter = add(score.score, award.agencyPoints);
       const contributionAfter = add(score.personalPoints, award.agencyPoints);

@@ -29,10 +29,10 @@ function createDeadDropAward({ db, Timestamp, HttpsError, getMission, normalizeP
   function validReceipt(receipt, sessionId, playerId, agencyId) {
     if (receipt.schemaVersion !== 1 || receipt.sessionId !== sessionId || receipt.playerId !== playerId ||
         receipt.agencyId !== agencyId || receipt.missionId !== MISSION_ID ||
-        receipt.policyVersion !== Scoring.SCORE_POLICY_VERSION || receipt.kind !== "PERSONAL" ||
+        ![Scoring.SCORE_POLICY_VERSION, "classic-v3-frozen-roster"].includes(receipt.policyVersion) || receipt.kind !== "PERSONAL" ||
         !Number.isSafeInteger(receipt.agencyParticipantsAtAward) || receipt.agencyParticipantsAtAward < 1 || receipt.agencyParticipantsAtAward > 120) fail("Historique de récompense M03 incohérent.");
     let expected;
-    try { expected = Scoring.calculatePersonalAward({ points: receipt.rawPoints, activeAgencyParticipants: receipt.agencyParticipantsAtAward }); }
+    try { expected = Scoring.calculatePersonalAward({ points: receipt.rawPoints, activeAgencyParticipants: receipt.agencyParticipantsAtAward, policyVersion: receipt.policyVersion }); }
     catch (_) { fail("Historique de calcul M03 invalide."); }
     for (const key of ["personalPoints", "agencyPoints", "referenceAgencySize"]) if (receipt[key] !== expected[key]) fail("Historique de calcul M03 modifié. Aucun second gain.");
   }
@@ -82,7 +82,7 @@ function createDeadDropAward({ db, Timestamp, HttpsError, getMission, normalizeP
       if (typeof mission.locationId !== "string" || locationId !== mission.locationId) fail("Ce lieu ne valide pas Dead Drop.");
       const scoreRef = sessionRef.collection("scores").doc(player.agencyId);
       const [scoreSnap, rosterSnap] = await Promise.all([
-        tx.get(scoreRef), tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))
+        tx.get(scoreRef), session.classicV3 ? {docs:[ps]} : tx.get(sessionRef.collection("players").where("agencyId", "==", player.agencyId))
       ]);
       if (!scoreSnap.exists) fail("Score d'agence absent. Aucun total inventé.");
       const score = scoreSnap.data();
@@ -91,7 +91,7 @@ function createDeadDropAward({ db, Timestamp, HttpsError, getMission, normalizeP
       let activeCount, calculation;
       try {
         if (rows.length > 120 || !rows.some(row => row.id === playerId)) throw new Error("invalid roster");
-        activeCount = P.countActiveParticipants(rows, player.agencyId);
+        activeCount = Scoring.awardParticipantCount(session, rows, player.agencyId);
         calculation = Scoring.calculatePersonalAward({ points: mission.pointsAgent, activeAgencyParticipants: activeCount });
       } catch (_) { fail("Effectif ou montant M03 invalide. Aucune déduction depuis les téléphones et aucune migration automatique."); }
       number(calculation.personalPoints, "Gain personnel"); number(calculation.agencyPoints, "Contribution d'agence");
