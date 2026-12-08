@@ -126,3 +126,43 @@ test('Rules: session boundaries and a forged grant-to-agency mismatch do not aut
   await assertFails(getDoc(doc(client('alice'), base + '/agencyMissions/M11-CIA')));
   await assertFails(getDoc(doc(client('alice'), 'sessions/other/agencyMissions/M11-SIS')));
 });
+
+async function lightFixture(revealAt = 0) {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    for (const [path, value] of Object.entries({
+      'lightEvents/event': {revealAt, privateValue: 'private'},
+      'lightEvents/event/public/info': {title: 'Light'},
+      'lightEvents/event/public/results': {ranking: []},
+      'lightEvents/event/public/secret': {secret: 'private'},
+      'lightEvents/event/boards/SIS': {board: []},
+      'lightEvents/event/boards/CIA': {board: []},
+      'lightEvents/event/access/alice': {agencyId: 'SIS', present: true},
+      'lightEvents/event/access/bob': {agencyId: 'SIS', present: false}
+    })) await setDoc(doc(db,path),value);
+  });
+}
+test('Light preserved: public info/results readable anonymously, private data and all writes denied', async () => {
+  await lightFixture();
+  const db = env.unauthenticatedContext().firestore();
+  for (const view of ['info','results']) await assertSucceeds(getDoc(doc(db,'lightEvents/event/public/'+view)));
+  for (const path of ['lightEvents/event','lightEvents/event/public/secret','lightEvents/event/access/alice']) await assertFails(getDoc(doc(db,path)));
+  for (const db of [client('alice',{email_verified:true}),client('org',{organizer:true})]) {
+    for (const path of ['lightEvents/event/public/info','lightEvents/event/boards/SIS','lightEvents/event/access/alice']) await assertFails(setDoc(doc(db,path),{forged:true}));
+  }
+});
+test('Light preserved: only present verified agency member can read revealed own board', async () => {
+  await lightFixture();
+  await assertSucceeds(getDoc(doc(client('alice',{email_verified:true}),'lightEvents/event/boards/SIS')));
+  await assertFails(getDoc(doc(client('alice',{email_verified:true}),'lightEvents/event/boards/CIA')));
+  for (const db of [client('alice',{email_verified:false}),client('bob',{email_verified:true}),client('outsider',{email_verified:true}),env.unauthenticatedContext().firestore()]) await assertFails(getDoc(doc(db,'lightEvents/event/boards/SIS')));
+});
+test('Light preserved: board inaccessible before reveal time, even to valid member', async () => {
+  await lightFixture(Date.now()+3600000);
+  await assertFails(getDoc(doc(client('alice',{email_verified:true}),'lightEvents/event/boards/SIS')));
+});
+test('Classic and Light grants do not authorize each other', async () => {
+  await lightFixture();
+  await assertFails(getDoc(doc(client('alice',{email_verified:true}),'sessions/other/agencyMissions/M11-SIS')));
+  await assertFails(getDoc(doc(client('carol',{email_verified:true}),'lightEvents/event/boards/CIA')));
+});

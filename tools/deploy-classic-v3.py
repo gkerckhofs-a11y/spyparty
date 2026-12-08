@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Authorized Classic-only publication. Run from the complete Git checkout in Cloud Shell.
-No database writes, identities, rule updates, function deletions or Light code changes.
+No database writes, identity changes, function deletions or Light code changes.
+Publishes tested merged rules preserving the existing Light access policy.
 Requires existing Firebase CLI and gcloud authentication. Backups stay outside Hosting.
 """
 import hashlib
@@ -65,7 +66,9 @@ def main():
     os.chdir(root)
     run('git', 'merge-base', '--is-ancestor', TESTED, 'HEAD')
     # Helper commits may follow the tested candidate; application bytes must match it.
-    run('git', 'diff', '--exit-code', TESTED, '--', 'functions', 'public', 'firebase.json', 'firestore.rules')
+    run('git', 'diff', '--exit-code', TESTED, '--', 'functions', 'public', 'firebase.json')
+    if hashlib.sha256((root/'firestore.rules').read_bytes()).hexdigest() != 'e4167a5e0f0c774da288dcca405febb3bfd48a50f9e39df1091dc7098b0e101d':
+        raise RuntimeError('Les règles locales ne correspondent pas aux règles combinées testées.')
     if not (root / 'public/assets/legacy/agency-sis-logo.png').is_file():
         raise RuntimeError('Checkout incomplet : images absentes.')
     names = function_names((root / 'functions/index.js').read_text())
@@ -86,7 +89,9 @@ def main():
     (backup / 'firestore-ruleset.json').write_text(json.dumps(ruleset, indent=2))
     deployed_rules = ruleset.get('source', {}).get('files', [])
     normalize = lambda s: s.replace('\r\n', '\n').strip()
-    if len(deployed_rules) != 1 or normalize(deployed_rules[0].get('content', '')) != normalize((root/'firestore.rules').read_text()):
+    needs_rules_update = len(deployed_rules) != 1 or normalize(deployed_rules[0].get('content', '')) != normalize((root/'firestore.rules').read_text())
+    known_ruleset = 'projects/spy-party-b48ad/rulesets/ebe7bb0d-cf23-40ba-94d8-b012b9edd84b'
+    if needs_rules_update and release['rulesetName'] != known_ruleset:
         print('ARRÊT AVANT PUBLICATION : les règles Firestore publiées diffèrent des règles testées.')
         print('Copiez le contenu du fichier suivant pour vérifier les différences :', backup/'firestore-ruleset.json')
         return 2
@@ -152,6 +157,17 @@ def main():
         run('firebase', 'deploy', '--project', PROJECT, '--only', selection, '--non-interactive')
     if live_version() != version:
         raise RuntimeError('Hosting a changé : fonctions publiées, interface non publiée. Vérifiez la publication concurrente.')
+    current_release = json.loads(get(rules_api+'projects/'+PROJECT+'/releases/cloud.firestore', True))
+    if current_release['rulesetName'] != release['rulesetName']:
+        raise RuntimeError('Règles modifiées par une autre publication : arrêt avant règles et Hosting.')
+    if needs_rules_update:
+        print('Publication des règles Classic renforcées avec accès Light conservés.', flush=True)
+        run('firebase', 'deploy', '--project', PROJECT, '--only', 'firestore:rules', '--non-interactive')
+        updated_release = json.loads(get(rules_api+'projects/'+PROJECT+'/releases/cloud.firestore', True))
+        updated = json.loads(get(rules_api+updated_release['rulesetName'], True))
+        published = updated.get('source', {}).get('files', [])
+        if len(published) != 1 or normalize(published[0].get('content', '')) != normalize((root/'firestore.rules').read_text()):
+            raise RuntimeError('Règles publiées non confirmées : interface non publiée.')
     for path in preserved:
         target = root/'public'/path
         target.parent.mkdir(parents=True, exist_ok=True)

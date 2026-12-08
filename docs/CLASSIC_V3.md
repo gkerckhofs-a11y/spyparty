@@ -130,3 +130,20 @@ La connexion Google à la console ne fournit pas à elle seule une authentificat
 à la CLI. Les fonctions initiales n'ont donc pas été sauvegardées/inventoriées via
 API de déploiement. La source et l'ancienne release doivent être conservées avant
 la publication autorisée. Les sessions existantes n'ont pas été modifiées.
+
+### Compatibilité avec les règles Light — 8 décembre 2026
+
+Le ruleset de production communiqué par l'organisateur,
+`ebe7bb0d-cf23-40ba-94d8-b012b9edd84b`, contient des règles Light absentes du candidat
+initial et autorise la lecture des missions d'agence Classic à tout utilisateur connecté.
+Le fichier combiné conserve le bloc Light : info/résultats publics, tableau réservé
+à un membre présent avec email vérifié, dans sa propre agence et après revealAt ;
+aucune écriture client. Classic applique la restriction d'agence déjà testée.
+Le script accepte cet ancien ruleset précisément identifié ou les nouvelles règles
+identiques, sauvegarde les règles initiales puis publie les règles combinées après
+les fonctions Classic et avant Hosting. Aucune modification des données Firestore.
+Quatre tests d'intégration supplémentaires vérifient les accès Light et la séparation
+entre les autorisations Classic et Light. Une autre version de règles inattendue
+reste bloquante, sans forcer son remplacement.
+Validation locale après fusion : 1 078 tests unitaires et 20 tests émulateur réussis,
+dont les quatre nouveaux tests Light. Aucun déploiement n'est réalisé par ces tests.
