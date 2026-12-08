@@ -118,3 +118,15 @@ redéployer la source serveur réellement sauvegardée. Une ancienne source ne d
 pas reprendre une session V3 en cours : la mettre en pause d'abord et préserver
 ses documents. Aucun effacement/migration de données n'est inclus dans ce patch.
 L'historique Git est conservé et la branche principale n'est pas fusionnée automatiquement.
+
+### État observé de la publication
+
+Le 8 décembre 2026, la console Hosting du site `spy-party-b48ad` affiche la release
+courante `96ecb7`, datée du 21 novembre 2026 à 11:15 dans la console. Ce hachage
+Hosting n'est pas un commit Git. Aucune publication V3 n'a été effectuée : la CLI
+locale n'a aucun compte autorisé et le terminal intégré Cloud Shell affiche
+« Site Unavailable / Unable to access this site », y compris après rechargement.
+La connexion Google à la console ne fournit pas à elle seule une authentification
+à la CLI. Les fonctions initiales n'ont donc pas été sauvegardées/inventoriées via
+API de déploiement. La source et l'ancienne release doivent être conservées avant
+la publication autorisée. Les sessions existantes n'ont pas été modifiées.
