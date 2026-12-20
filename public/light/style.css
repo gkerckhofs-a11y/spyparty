@@ -17,3 +17,14 @@ body:is([data-world=western],[data-world=mafia]) .hero-art:after{content:none}
 body:is([data-world=western],[data-world=mafia]) .agency-backdrop{--agency-bg:var(--scene)!important;background:linear-gradient(90deg,#140f0bf7,#140f0bcb),var(--scene) center/cover}
 .seal{font-size:42px;border:3px double currentColor;border-radius:50%;width:78px;text-align:center;line-height:72px;color:var(--accent)}
 .tabs{flex-wrap:wrap}.tabs button{white-space:normal;overflow-wrap:anywhere}
+#westPicker{min-width:0;margin:20px 0;padding:14px;border:1px solid #ba895575}
+#westPicker legend{font:bold 23px Georgia;color:#efc788}
+.westGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin-bottom:16px}
+.westGrid label{position:relative;cursor:pointer;background:#211812;border:2px solid #564331;display:flex;flex-direction:column;gap:4px;padding-bottom:10px}
+.westGrid label:has(:checked){border-color:#ffcf80;background:#45301e}
+.westGrid label:has(:disabled){opacity:.62}
+.westGrid input{position:absolute;top:6px;right:6px;width:22px;height:22px;min-height:0;accent-color:#e4ac59}
+.westGrid strong,.westGrid small{padding:0 9px;color:#ffe7c0}
+.westArt{width:38px;height:38px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:7px}
+.westGrid .westArt{width:100%;height:auto;aspect-ratio:1;border-radius:0;margin:0 0 6px}
+.agent-heading .westArt{width:clamp(72px,23vw,145px);height:auto;aspect-ratio:1;border:3px double #cda474}

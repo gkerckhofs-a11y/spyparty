@@ -21,3 +21,21 @@ exports.invite=(mail,escape)=>{
  return {subject:title+' — '+subject,text:[title,mail.name,body,cta,mail.personalUrl].join('\n\n'),
  html:'<div style="background:'+color+';padding:32px;color:#fff4da"><h1>'+title+'</h1><h2>'+escape(mail.name)+'</h2><p>'+body+'</p><a style="color:#ffda8d" href="'+escape(mail.personalUrl)+'">'+cta+'</a></div>'};
 };
+
+const west = {
+ marshals:packs.western[4][0], outlaws:packs.western[4][1],
+ railroad:['Le train est à l’heure ?','Ça dépend de votre montre.','Toucher le poignet gauche'],
+ ranchers:['Vous attendez la pluie ?','Les pâturages en ont besoin.','Poser la main sur la hanche'],
+ gamblers:packs.western[4][2],
+ prospectors:['La rivière est profonde ?','Juste assez pour garder ses secrets.','Frotter le pouce contre l’index'],
+ bounty:['Vous avez vu les affiches ?','Les portraits sont peu flatteurs.','Effleurer son menton'],
+ moonshiners:['Vous restez après la fermeture ?','C’est là que la soirée commence.','Toucher son oreille droite']
+};
+exports.selectWest=(ids,slots,fail)=>{
+ if(!Array.isArray(ids)||ids.length!==4||new Set(ids).size!==4||
+    ids.some(id=>typeof id!=='string'||!Object.hasOwn(west,id)))fail('Choisissez quatre factions distinctes.', 'invalid-argument');
+ return {westernFactions:[...ids],protocols:Object.fromEntries(ids.map((id,i)=>{
+   const [approachPhrase,confirmationPhrase,gesture]=west[id];
+   return [slots[i],{approachPhrase,confirmationPhrase,gesture}];
+ }))};
+};

@@ -15,3 +15,22 @@ for(const universeId of ['western','mafia'])test(universeId+' 69 participants',(
  assert.equal(e.result.infiltrations.length,4);
 });
 test('legacy',()=>assert.equal(c.publicEvent({participants:{}}).universeId,'spy'));
+test('70 sélections, codes privés et verrouillage',()=>{
+ const ids=['marshals','outlaws','railroad','ranchers','gamblers','prospectors','bounty','moonshiners'];
+ const create=westernFactions=>c.createEvent('demo',{name:'Ville',universeId:'western',westernFactions},{});
+ let count=0;
+ for(let mask=0;mask<256;mask++){
+  const group=ids.filter((_,i)=>mask&(1<<i));
+  if(group.length!==4)continue;
+  const e=create(group);count++;
+  assert.deepEqual(c.publicEvent(e).westernFactions,group);
+  assert.equal(new Set(Object.values(e.protocols).map(p=>p.approachPhrase)).size,4);
+  assert.equal(c.publicEvent(e).protocols,undefined);
+ }
+ assert.equal(count,70);
+ for(const bad of [[],ids,ids.slice(0,3),['outlaws',...ids.slice(0,3)],['constructor',...ids.slice(0,3)]])assert.throws(()=>create(bad));
+ const e=create(ids.slice(0,4));c.configure(e,{westernFactions:ids.slice(4)});
+ c.register(e,{email:'a@example.test',firstName:'A',lastName:'B'});
+ assert.throws(()=>c.configure(e,{westernFactions:ids.slice(0,4)}));
+ assert.deepEqual(e.westernFactions,ids.slice(4));
+});
