@@ -45,7 +45,10 @@ function cycle() {
   return Object.fromEntries(order.map((agency, i) => [agency, order[(i + 1) % order.length]]));
 }
 function createEvent(id, input, protocols, now = Date.now()) {
-  return { id, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
+  const universeId = input.universeId ?? 'spy';
+  if (!['spy','western','mafia'].includes(universeId)) fail('Univers inconnu.', 'invalid-argument');
+  if (universeId !== 'spy') protocols = require('./universes').protocols(universeId, AGENCIES);
+  return { id, universeId, universeVersion: 1, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
     participants: {}, boards: Object.fromEntries(AGENCIES.map(a => [a, {}])),
     protocols, targets: cycle(), rolesPrepared: false, revealed: false,
     result: null, revision: 0, rosterRevision: 0, createdAt: now };
@@ -96,6 +99,11 @@ function presence(event, id, present) {
 }
 function configure(event, input) {
   if (['EN JEU', 'TERMINÉ'].includes(event.status)) fail('La configuration est figée pendant la partie.');
+  if (input.universeId && input.universeId !== (event.universeId || 'spy')) fail('Créez une nouvelle partie pour changer d’univers.');
+  if (input.codes) {
+    if (entries(event).length) fail('Codes verrouillés après inscription.');
+    event.protocols = Object.fromEntries(AGENCIES.map(a=>[a,Object.fromEntries(['approachPhrase','confirmationPhrase','gesture'].map(k=>[k,text(input.codes[a]?.[k],160)]))]));
+  }
   const next = settings({ ...event, ...input });
   if (next.maxParticipants < entries(event).length) fail('Capacité inférieure au nombre d’inscrits.');
   Object.assign(event, next);
@@ -149,7 +157,7 @@ function transition(event, action, now = Date.now()) {
   } else fail('Action inconnue.', 'invalid-argument');
 }
 function publicEvent(event) {
-  return { id: event.id, name: event.name, company: event.company, date: event.date,
+  return { universeId: event.universeId || 'spy', id: event.id, name: event.name, company: event.company, date: event.date,
     startTime: event.startTime, endTime: event.endTime, logoUrl: event.logoUrl,
     status: event.status, registrationOpen: event.registrationOpen,
     revealAt: event.revealAt, revealed: event.revealed,
@@ -181,3 +189,4 @@ function finalView(event) {
 }
 module.exports = { AGENCIES, GameError, fail, entries, text, email, createEvent, register, configure,
   prepareDoubles, presence, assign, score, transition, publicEvent, dossier, boardView, finalView };
+
