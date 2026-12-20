@@ -39,3 +39,20 @@ exports.selectWest=(ids,slots,fail)=>{
    return [slots[i],{approachPhrase,confirmationPhrase,gesture}];
  }))};
 };
+
+const families = {
+ bellavita:packs.mafia[4][0], moretti:packs.mafia[4][1],
+ valenti:packs.mafia[4][2], damaro:packs.mafia[4][3],
+ ferraro:['Les ateliers tournent encore ?','Même le dimanche.','Fermer doucement le poing gauche.'],
+ lombardi:['Vous avez lu le journal ?','Il manque la meilleure page.','Effleurer sa tempe.'],
+ rinaldi:['On vous raccompagne ?','Je préfère les petites rues.','Joindre les pouces.'],
+ vitale:['Le spectacle vous plaît ?','J’attends le dernier acte.','Poser la main sur le cœur.']
+};
+exports.selectFamilies=(ids,slots,fail)=>{
+ if(!Array.isArray(ids)||ids.length!==4||new Set(ids).size!==4||
+    ids.some(id=>typeof id!=='string'||!Object.hasOwn(families,id)))fail('Choisissez quatre familles distinctes.', 'invalid-argument');
+ return {mafiaFamilies:[...ids],protocols:Object.fromEntries(ids.map((id,i)=>{
+   const [approachPhrase,confirmationPhrase,gesture]=families[id];
+   return [slots[i],{approachPhrase,confirmationPhrase,gesture}];
+ }))};
+};

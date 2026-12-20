@@ -34,39 +34,69 @@ const west={
  bounty:['Bounty Hunters','Toucher la prime'],
  moonshiners:['Moonshiners','Protéger la distillerie']
 };
+const families={
+ bellavita:['Bellavita','Clubs de jazz'],moretti:['Moretti','Commerce maritime'],
+ valenti:['Valenti','Casinos'],damaro:['D’Amaro','Hôtels et immobilier'],
+ ferraro:['Ferraro','Aciéries'],lombardi:['Lombardi','Presse'],
+ rinaldi:['Rinaldi','Taxis et chauffeurs'],vitale:['Vitale','Théâtres et opéras']
+};
 function photo(id){
- return Object.hasOwn(west,id)?'<img class="westArt" src="/light/'+id+'.webp" alt="">':'';
+ return (Object.hasOwn(west,id)||Object.hasOwn(families,id))?'<img class="westArt" src="/light/'+id+'.webp" alt="">':'';
 }
 function portrait(a){return photo(theme.ids?.[A.indexOf(a)])}
-function westPicker(e){
- if(e.id&&(e.universeId!=='western'||e.participants.length||!e.westernFactions))return '';
- const ids=e.westernFactions||Object.keys(west).slice(0,4);
- return '<fieldset id="westPicker" '+(e.id?'':'hidden')+'><legend>Les factions de la ville</legend><p aria-live="polite" id="westCount"></p><div class="westGrid">'+Object.entries(west).map(([id,[name,goal]])=>
- '<label>'+photo(id)+'<input type="checkbox" name="west" value="'+id+'" '+(ids.includes(id)?'checked':'')+'><strong>'+name+'</strong><small>'+goal+'</small></label>').join('')+'</div>'+
- (e.id?'<button type="button" id="saveWest">Remplacer les factions et réinitialiser leurs codes</button>':'')+'</fieldset>';
+const catalogs={
+ western:{items:west,key:'westernFactions',noun:'factions'},
+ mafia:{items:families,key:'mafiaFamilies',noun:'familles'}
+};
+function teamPicker(e){
+ if(e.id&&e.participants.length)return '';
+ return Object.entries(catalogs).map(([world,{items,key,noun}])=>{
+  if(e.id&&(world!==e.universeId||!e[key]))return '';
+  const ids=e[key]||Object.keys(items).slice(0,4);
+  return `<fieldset class="teamPicker" data-world="${world}" hidden>
+    <legend>Les ${noun} de la ville</legend><p aria-live="polite"></p>
+    <div class="westGrid">${Object.entries(items).map(([id,[name,goal]])=>
+     `<label>${photo(id)}<input type="checkbox" name="${key}" value="${id}" ${ids.includes(id)?'checked':''}><strong>${name}</strong><small>${goal}</small></label>`).join('')}</div>
+    ${e.id?`<button type="button">Remplacer les ${noun} et réinitialiser leurs codes</button>`:''}</fieldset>`;
+ }).join('');
 }
-function wireWest(e={}){
- const box=document.getElementById('westPicker');if(!box)return;
- const form=box.closest('form'),checks=[...box.querySelectorAll('input')];
- const ids=()=>checks.filter(c=>c.checked).map(c=>c.value);
- const save=box.querySelector('#saveWest');
+function wireTeams(e={}){
+ const form=document.getElementById('settingsForm');
+ if(!form)return;
+ const boxes=[...form.querySelectorAll('.teamPicker')];
+ if(!boxes.length)return;
+ const ids=box=>Array.from(box.querySelectorAll('input:checked'),c=>c.value);
  function refresh(){
-  box.hidden=!e.id&&form.elements.universeId.value!=='western';
-  const n=ids().length;
-  box.querySelector('#westCount').textContent=n+' / 4 sélectionnées'+(n===4?' · Décochez une faction pour la remplacer.':' · Choisissez encore '+(4-n)+'.');
-  checks.forEach(c=>c.disabled=!c.checked&&n>=4);
-  const changed=e.id&&JSON.stringify(ids())!==JSON.stringify(e.westernFactions);
-  if(save)save.disabled=n!==4||!changed;
-  form.querySelector('button.primary').disabled=!box.hidden&&(n!==4||!!changed);
+  const world=e.id?e.universeId:form.elements.universeId.value;
+  const submit=form.querySelector('button.primary');
+  submit.disabled=false;
+  for(const box of boxes){
+   box.hidden=box.dataset.world!==world;
+   if(box.hidden)continue;
+   const {key}=catalogs[world],picked=ids(box),n=picked.length;
+   box.querySelector('p').textContent=n+' / 4 sélectionnées'+(n===4?' · Décochez une carte pour la remplacer.':' · Choisissez encore '+(4-n)+'.');
+   box.querySelectorAll('input').forEach(c=>c.disabled=!c.checked&&n>=4);
+   const changed=e.id&&JSON.stringify(picked)!==JSON.stringify(e[key]);
+   const save=box.querySelector('button');
+   if(save)save.disabled=n!==4||!changed;
+   submit.disabled=n!==4||!!changed;
+  }
  }
  form.addEventListener('change',refresh);refresh();
- if(save)save.onclick=()=>{if(confirm('Remplacer les factions et leurs codes personnalisés ?'))orgAction(save,'configure',{settings:{westernFactions:ids()}})};
+ for(const box of boxes){
+  const save=box.querySelector('button'),{key,noun}=catalogs[box.dataset.world];
+  if(save)save.onclick=()=>{if(confirm('Remplacer les '+noun+' et leurs codes personnalisés ?'))orgAction(save,'configure',{settings:{[key]:ids(box)}})};
+ }
 }
 function dress(id='spy',ids){
 
  theme=themes[id]||themes.spy;
  if(id==='western'&&ids?.length===4&&ids.every(k=>Object.hasOwn(west,k))){
   theme={...theme,ids,names:ids.map(k=>west[k][0]),story:'Les portes du saloon se referment. Quatre factions se disputent la ville. Retrouvez les vôtres avant le dernier télégramme.'};
+ }
+ if(id==='mafia'){
+  ids=ids||Object.keys(families).slice(0,4);
+  if(ids.length===4&&ids.every(k=>Object.hasOwn(families,k)))theme={...theme,ids,names:ids.map(k=>families[k][0])};
  }
  document.body.dataset.world=id;
  document.title=theme.name+' — '+theme.tag;
@@ -76,7 +106,7 @@ function dress(id='spy',ids){
 }
 function picker(e){
  if(e.id)return '<h3>'+theme.name+'</h3>'+(e.codes?'<details><summary>Personnaliser les codes avant inscription</summary>'+A.map(a=>'<h3>'+label(a)+'</h3>'+Object.entries({approachPhrase:'Approche',confirmationPhrase:'Réponse',gesture:'Geste'}).map(([k,v])=>'<label>'+v+'<input required maxlength="160" name="'+a+k+'" value="'+esc(e.codes[a][k])+'"></label>').join('')).join('')+'</details>':'');
- return '<div class="packs">'+Object.entries(themes).map(([id,t])=>'<label style="background-image:linear-gradient(transparent,#100b09 75%),url('+t.image+')"><input type="radio" name="universeId" value="'+id+'" '+(id==='spy'?'checked':'')+'><strong>'+t.name+'</strong><small>'+t.tag+'</small><small>'+(id==='western'?'4 factions au choix parmi 8':t.names.join(' · '))+'</small></label>').join('')+'</div>';
+ return '<div class="packs">'+Object.entries(themes).map(([id,t])=>'<label style="background-image:linear-gradient(transparent,#100b09 75%),url('+t.image+')"><input type="radio" name="universeId" value="'+id+'" '+(id==='spy'?'checked':'')+'><strong>'+t.name+'</strong><small>'+t.tag+'</small><small>'+(id==='western'?'4 factions au choix parmi 8':id==='mafia'?'4 familles au choix parmi 8':t.names.join(' · '))+'</small></label>').join('')+'</div>';
 }
 
 function badge(a){return `<span class="badge" style="color:${COLORS[a]}">${portrait(a)}${label(a)}</span>`;}
@@ -146,19 +176,19 @@ function renderColumns(){const el=document.querySelector('#columns');if(!el)retu
 }
 function modal(content){document.querySelector('dialog')?.remove();const dialog=document.createElement('dialog');dialog.innerHTML=content;document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove());return dialog;}
 function choosePerson(id){const p=boardData.roster.find(p=>p.id===id);if(!p)return;const dialog=modal(`<p class="eyebrow">AFFECTER À</p><h2>${esc(p.name)}</h2><div class="choice-grid">${A.map(a=>`<button data-choice="${a}" style="color:${COLORS[a]}">${portrait(a)}${label(a)}</button>`).join('')}<button data-choice="">NON IDENTIFIÉ</button><button id="cancelChoice">ANNULER</button></div>`);dialog.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>busy(b,async()=>{await call('assign',{participantId:id,agencyId:b.dataset.choice||null});dialog.close();}));bind('cancelChoice','click',()=>dialog.close());}
-function settingsForm(e={}){const localTime=e.revealAt?new Date(e.revealAt-new Date(e.revealAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'';return `<form id="settingsForm">${picker(e)}${westPicker(e)}<div class="split"><div><label>Nom de la partie<input name="name" value="${esc(e.name)}" required maxlength="100"></label><label>Entreprise<input name="company" value="${esc(e.company)}" maxlength="120"></label><label>Date<input name="date" type="date" value="${esc(e.date)}"></label><div class="split"><label>Début prévu<input name="startTime" type="time" value="${esc(e.startTime)}"></label><label>Clôture prévue (indicative)<input name="endTime" type="time" value="${esc(e.endTime)}"></label></div><label>Maximum de participants<input name="maxParticipants" type="number" min="1" max="500" value="${e.maxParticipants||200}" required></label><label>Logo client (URL HTTPS, facultatif)<input name="logoUrl" type="url" value="${esc(e.logoUrl)}"></label></div><div><label>Dossier scellé jusqu’au (vide = immédiat)<input name="revealAt" type="datetime-local" value="${localTime}"></label><p class="small muted">Heure locale de votre appareil. Le dossier et la mission noire restent fermés jusque-là.</p><label class="check"><input type="checkbox" name="doubles" ${e.doubles?'checked':''}>Activer les agents doubles</label><p class="small muted">4 agents doubles seront désignés secrètement, soit un par équipe, dès qu’au moins un membre de chaque équipe sera présent. Désignation au passage « Prêt » ou au lancement.</p><label class="check"><input type="checkbox" name="announceDoubles" ${e.announceDoubles!==false?'checked':''}>Révéler leur existence à l’accueil et dans les règles</label><label>Points par bonne identification<input type="number" name="pointsCorrect" min="0" max="100" value="${e.pointsCorrect??1}"></label><label>Bonus équipe adverse complète, sans intrus<input type="number" name="pointsComplete" min="0" max="100" value="${e.pointsComplete??3}"></label><label>Bonus d’infiltration<input type="number" name="pointsInfiltration" min="0" max="100" value="${e.pointsInfiltration??3}"></label></div></div><div class="actions"><button class="primary">${e.id?'ENREGISTRER LA CONFIGURATION':'CRÉER L’OPÉRATION'}</button></div></form>`;}
-function parseSettings(form){const s=formData(form);delete s.west;
- if(s.universeId==='western')s.westernFactions=new FormData(form).getAll('west');
+function settingsForm(e={}){const localTime=e.revealAt?new Date(e.revealAt-new Date(e.revealAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'';return `<form id="settingsForm">${picker(e)}${teamPicker(e)}<div class="split"><div><label>Nom de la partie<input name="name" value="${esc(e.name)}" required maxlength="100"></label><label>Entreprise<input name="company" value="${esc(e.company)}" maxlength="120"></label><label>Date<input name="date" type="date" value="${esc(e.date)}"></label><div class="split"><label>Début prévu<input name="startTime" type="time" value="${esc(e.startTime)}"></label><label>Clôture prévue (indicative)<input name="endTime" type="time" value="${esc(e.endTime)}"></label></div><label>Maximum de participants<input name="maxParticipants" type="number" min="1" max="500" value="${e.maxParticipants||200}" required></label><label>Logo client (URL HTTPS, facultatif)<input name="logoUrl" type="url" value="${esc(e.logoUrl)}"></label></div><div><label>Dossier scellé jusqu’au (vide = immédiat)<input name="revealAt" type="datetime-local" value="${localTime}"></label><p class="small muted">Heure locale de votre appareil. Le dossier et la mission noire restent fermés jusque-là.</p><label class="check"><input type="checkbox" name="doubles" ${e.doubles?'checked':''}>Activer les agents doubles</label><p class="small muted">4 agents doubles seront désignés secrètement, soit un par équipe, dès qu’au moins un membre de chaque équipe sera présent. Désignation au passage « Prêt » ou au lancement.</p><label class="check"><input type="checkbox" name="announceDoubles" ${e.announceDoubles!==false?'checked':''}>Révéler leur existence à l’accueil et dans les règles</label><label>Points par bonne identification<input type="number" name="pointsCorrect" min="0" max="100" value="${e.pointsCorrect??1}"></label><label>Bonus équipe adverse complète, sans intrus<input type="number" name="pointsComplete" min="0" max="100" value="${e.pointsComplete??3}"></label><label>Bonus d’infiltration<input type="number" name="pointsInfiltration" min="0" max="100" value="${e.pointsInfiltration??3}"></label></div></div><div class="actions"><button class="primary">${e.id?'ENREGISTRER LA CONFIGURATION':'CRÉER L’OPÉRATION'}</button></div></form>`;}
+function parseSettings(form){const s=formData(form);delete s.westernFactions;delete s.mafiaFamilies;
+ const key=catalogs[s.universeId]?.key;if(key)s[key]=new FormData(form).getAll(key);
  if(s.SISgesture){s.codes={};for(const a of A){s.codes[a]={};for(const k of ['approachPhrase','confirmationPhrase','gesture']){s.codes[a][k]=s[a+k];delete s[a+k];}}}s.doubles=form.elements.doubles.checked;s.announceDoubles=form.elements.announceDoubles.checked;s.revealAt=s.revealAt?new Date(s.revealAt).getTime():0;return s;}
 async function orgHome(){
  if(!auth.currentUser||(await auth.currentUser.getIdTokenResult()).claims.organizer!==true){app.innerHTML=`<section class="panel narrow"><p class="eyebrow">RÉGIE // ACCÈS RESTREINT</p><h1>La régie.</h1><p>Connectez-vous avec votre compte organisateur Spy Party.</p><div class="actions">${button('CONNEXION GOOGLE','google','primary')}</div></section>`;bind('google','click',e=>busy(e.target,async()=>{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());await orgHome();}));return;}
  if(eventId){await orgEvent();return;}
- const events=await call('list');app.innerHTML=`<p class="eyebrow">LE LUDIFICATEUR // RÉGIE</p><h1>Vos opérations.</h1><div class="actions">${button('NOUVELLE PARTIE','newEvent','primary')}</div><section id="newSettings" hidden class="panel">${settingsForm()}</section>${events.map(e=>`<article class="panel event-card"><div><small>${(themes[e.universeId]||themes.spy).name}</small><h3>${esc(e.name)}</h3><span class="status">${esc(e.status)}</span> <span class="muted">${esc(e.company)} · ${esc(e.date)}</span></div><a class="button" href="#org/${e.id}">OUVRIR LA RÉGIE</a></article>`).join('')||'<p class="muted">Aucune opération Light pour le moment.</p>'}`;wireWest();bind('newEvent','click',()=>document.querySelector('#newSettings').hidden=false);bind('settingsForm','submit',e=>{e.preventDefault();busy(e.submitter,async()=>{const result=await call('create',{settings:parseSettings(e.target)});location.hash=`org/${result.id}`;});});
+ const events=await call('list');app.innerHTML=`<p class="eyebrow">LE LUDIFICATEUR // RÉGIE</p><h1>Vos opérations.</h1><div class="actions">${button('NOUVELLE PARTIE','newEvent','primary')}</div><section id="newSettings" hidden class="panel">${settingsForm()}</section>${events.map(e=>`<article class="panel event-card"><div><small>${(themes[e.universeId]||themes.spy).name}</small><h3>${esc(e.name)}</h3><span class="status">${esc(e.status)}</span> <span class="muted">${esc(e.company)} · ${esc(e.date)}</span></div><a class="button" href="#org/${e.id}">OUVRIR LA RÉGIE</a></article>`).join('')||'<p class="muted">Aucune opération Light pour le moment.</p>'}`;wireTeams();bind('newEvent','click',()=>document.querySelector('#newSettings').hidden=false);bind('settingsForm','submit',e=>{e.preventDefault();busy(e.submitter,async()=>{const result=await call('create',{settings:parseSettings(e.target)});location.hash=`org/${result.id}`;});});
 }
 async function orgEvent(){
- orgData=await call('inspect');dress(orgData.universeId,orgData.westernFactions);const e=orgData,ps=e.participants,present=ps.filter(p=>p.present),closed=e.status==='TERMINÉ',started=['EN JEU','TERMINÉ'].includes(e.status);
+ orgData=await call('inspect');dress(orgData.universeId,orgData.mafiaFamilies||orgData.westernFactions);const e=orgData,ps=e.participants,present=ps.filter(p=>p.present),closed=e.status==='TERMINÉ',started=['EN JEU','TERMINÉ'].includes(e.status);
  app.innerHTML=`<a href="#org">Toutes les opérations</a><p class="eyebrow" style="margin-top:24px">RÉGIE CONFIDENTIELLE // ${esc(e.status)}</p><h1 style="font-size:48px">${esc(e.name)}</h1><div class="stats"><div class="stat"><strong>${ps.length}</strong>inscrits</div><div class="stat"><strong>${present.length}</strong>présents</div><div class="stat"><strong>${ps.length-present.length}</strong>absents</div><div class="stat"><strong>${ps.filter(p=>p.doubleAgent).length}</strong>agents doubles</div></div><div class="agencies">${A.map(a=>`<span class="badge" style="color:${COLORS[a]}">${label(a)} : ${present.filter(p=>p.agencyId===a).length} présents / ${ps.filter(p=>p.agencyId===a).length}</span>`).join('')}</div>${e.doubles&&A.some(a=>present.filter(p=>p.agencyId===a).length<4)?'<p class="warning">Attention : avec seulement 2 ou 3 joueurs dans certaines équipes, un agent double peut rendre la reconstitution des équipes particulièrement difficile. Une équipe sans membre présent ne peut pas désigner d’agent double. Cet avertissement n’empêche pas le lancement.</p>':''}<section class="panel"><h2>Conduire l’opération</h2><label>Lien d’inscription<input id="registrationLink" readonly value="${esc(e.registrationUrl)}"></label><div class="actions">${button('COPIER LE LIEN','copyRegistration')}${!closed?button(e.registrationOpen?'FERMER LES INSCRIPTIONS':'OUVRIR LES INSCRIPTIONS','toggleRegistration'):''}${!started?button('MARQUER PRÊT','ready'):''}${!started?button('LANCER LA PARTIE','start','primary'):''}${!closed?button('CLÔTURER L’OPÉRATION','close','danger'):''}${closed&&!e.revealed?button('DÉCLASSIFIER LES IDENTITÉS','reveal','primary'):''}<a class="button" target="_blank" rel="noopener" href="/light/#results/${e.id}">ÉCRAN PROJETABLE</a>${button('ACTUALISER','refreshOrg','quiet')}</div><p class="small muted">La clôture fige les présences et les scores. La déclassification révèle les équipes réelles et les agents doubles après le classement.</p></section><section class="panel"><h2>Participants</h2><p class="muted">Pendant la partie, retirez les absents avec « Retirer ». Ils sortent des quatre grilles et du score, sans effacer leur historique. Tout ajout en cours de partie apparaît immédiatement parmi les présents.</p><input id="orgSearch" class="search" type="search" placeholder="Rechercher un nom ou un e-mail" aria-label="Rechercher un participant"><div class="table-wrap" id="participantsTable"></div>${!closed?`<details><summary>AJOUTER UN PARTICIPANT MANUELLEMENT</summary><form id="manualForm"><div class="split"><label>Prénom<input name="firstName" required maxlength="60"></label><label>Nom<input name="lastName" required maxlength="60"></label></div><label>E-mail<input name="email" type="email" required></label>${!started?'<label class="check"><input name="present" type="checkbox" checked>Présent</label>':''}<p class="small muted">Le participant choisira lui-même son mot de passe en ouvrant son dossier. Ne saisissez pas de mot de passe à sa place.</p><div class="actions"><button class="primary">AJOUTER ET ENVOYER LE DOSSIER</button></div></form></details>`:''}</section>${e.doubles?`<section class="panel"><p class="eyebrow">CONFIDENTIEL // ORGANISATEUR</p><h2>Agents doubles</h2><div class="table-wrap"><table><thead><tr><th>Équipe réelle</th><th>Agent</th><th>Cible</th><th>Phrase transmise</th><th>Statut</th></tr></thead><tbody>${A.map(a=>{const p=ps.find(p=>p.agencyId===a&&p.doubleAgent),r=e.result?.infiltrations.find(r=>r.id===p?.id);return `<tr><td>${label(a)}</td><td>${p?esc(p.firstName+' '+p.lastName):'En attente d’un présent'}${p&&!p.present?' — absent':''}</td><td>${label(e.targets[a])}</td><td>${esc(p?.leakedPhrase||'—')}</td><td>${r?(r.success?'RÉUSSIE +'+r.bonus:r.present?'ÉCHOUÉE':'ABSENT — 0'):e.rolesPrepared?'EN COURS':'NON DÉSIGNÉ'}</td></tr>`;}).join('')}</tbody></table></div></section>`:''}<section class="panel"><h2>Grilles confidentielles</h2><label>Consulter l’équipe<select id="inspectAgency">${A.map(a=>`<option value="${a}">${label(a)}</option>`).join('')}</select></label><div id="inspectBoard" class="table-wrap"></div></section>${!started?`<details class="panel"><summary>CONFIGURATION DE L’ÉVÉNEMENT</summary>${settingsForm(e)}</details>`:''}`;
- wireWest(e);renderParticipants('');bind('orgSearch','input',ev=>renderParticipants(ev.target.value));bind('refreshOrg','click',ev=>busy(ev.target,orgEvent));
+ wireTeams(e);renderParticipants('');bind('orgSearch','input',ev=>renderParticipants(ev.target.value));bind('refreshOrg','click',ev=>busy(ev.target,orgEvent));
  bind('copyRegistration','click',ev=>busy(ev.target,async()=>{await navigator.clipboard.writeText(e.registrationUrl);notice('Lien copié.');}));
  bind('toggleRegistration','click',ev=>orgAction(ev.target,'registration',{open:!e.registrationOpen}));
  for(const action of ['ready','start','close','reveal'])bind(action,'click',ev=>{if(action==='close'&&!confirm('Clôturer définitivement l’opération ? Les grilles, les présences et les scores seront figés.'))return;if(action==='reveal'&&!confirm('Révéler publiquement les véritables équipes et les agents doubles ?'))return;orgAction(ev.target,action);});
@@ -185,7 +215,7 @@ async function route(){const gen=++routeGeneration;cleanups.forEach(f=>f());clea
  if(['event','dossier','results'].includes(mode)){
  const info=await database.doc('lightEvents/'+eventId+'/public/info').get();
  if(gen!==routeGeneration)return;
- dress(info.data()?.universeId,info.data()?.westernFactions);
+ dress(info.data()?.universeId,info.data()?.mafiaFamilies||info.data()?.westernFactions);
  }
  if(mode==='org')await orgHome();else if(mode==='event')await landing();else if(mode==='dossier')await playerDossier();else if(mode==='results'){document.body.classList.add('projector');cleanups.push(database.doc(`lightEvents/${eventId}/public/results`).onSnapshot(s=>renderResults(s.data()),e=>notice(errorText(e),true)));}else app.innerHTML=`<section class="hero"><div><p class="eyebrow">SPECIAL EDITION</p><h1>Retrouvez vos alliés.<br><em>Ne vous faites pas repérer.</em></h1><p>Votre invitation contient le lien de votre opération. Ouvrez-le pour rejoindre la soirée ou retrouver votre dossier.</p><a class="button quiet" href="#org">ACCÈS ORGANISATEUR</a></div><div class="hero-art" role="img" aria-label="Illustration Spy Party"></div></section>`;}catch(e){app.innerHTML=`<section class="panel narrow"><p class="eyebrow">TRANSMISSION INTERROMPUE</p><h2>La régie n’a pas ouvert ce dossier.</h2><p>${esc(errorText(e))}</p><div class="actions"><a class="button primary" href="/light/#event/${esc(eventId)}">RETOUR À L’ACCUEIL</a>${button('RÉESSAYER','retry')}</div></section>`;bind('retry','click',()=>busy(null,route));}
 }

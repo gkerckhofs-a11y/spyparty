@@ -47,10 +47,13 @@ function cycle() {
 function createEvent(id, input, protocols, now = Date.now()) {
   const universeId = input.universeId ?? 'spy';
   if (!['spy','western','mafia'].includes(universeId)) fail('Univers inconnu.', 'invalid-argument');
+  if (input.mafiaFamilies!==undefined && universeId!=='mafia') fail('Univers incompatible.');
   if (universeId !== 'spy') protocols = require('./universes').protocols(universeId, AGENCIES);
   return { id, universeId, universeVersion: 1, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
     participants: {}, boards: Object.fromEntries(AGENCIES.map(a => [a, {}])),
-    protocols, ...(universeId==='western'?require('./universes').selectWest(input.westernFactions===undefined?['marshals','outlaws','railroad','ranchers']:input.westernFactions,AGENCIES,fail):{}), targets: cycle(), rolesPrepared: false, revealed: false,
+    protocols,
+    ...(universeId==='mafia'?require('./universes').selectFamilies(input.mafiaFamilies===undefined?['bellavita','moretti','valenti','damaro']:input.mafiaFamilies,AGENCIES,fail):{}),
+    ...(universeId==='western'?require('./universes').selectWest(input.westernFactions===undefined?['marshals','outlaws','railroad','ranchers']:input.westernFactions,AGENCIES,fail):{}), targets: cycle(), rolesPrepared: false, revealed: false,
     result: null, revision: 0, rosterRevision: 0, createdAt: now };
 }
 function register(event, input, now = Date.now(), manual = false) {
@@ -100,6 +103,10 @@ function presence(event, id, present) {
 function configure(event, input) {
   if (['EN JEU', 'TERMINÉ'].includes(event.status)) fail('La configuration est figée pendant la partie.');
   if (input.universeId && input.universeId !== (event.universeId || 'spy')) fail('Créez une nouvelle partie pour changer d’univers.');
+  if (input.mafiaFamilies !== undefined) {
+    if(event.universeId!=='mafia'||entries(event).length||input.codes||input.westernFactions!==undefined)fail('Sélection verrouillée ou incompatible.');
+    Object.assign(event,require('./universes').selectFamilies(input.mafiaFamilies,AGENCIES,fail));
+  }
   if (input.westernFactions !== undefined) {
     if(event.universeId!=='western'||entries(event).length||input.codes)fail('Sélection verrouillée ou incompatible.');
     Object.assign(event,require('./universes').selectWest(input.westernFactions,AGENCIES,fail));
@@ -161,7 +168,7 @@ function transition(event, action, now = Date.now()) {
   } else fail('Action inconnue.', 'invalid-argument');
 }
 function publicEvent(event) {
-  return { ...(event.westernFactions?{westernFactions:event.westernFactions}:{}), universeId: event.universeId || 'spy', id: event.id, name: event.name, company: event.company, date: event.date,
+  return { ...(event.mafiaFamilies?{mafiaFamilies:event.mafiaFamilies}:{}), ...(event.westernFactions?{westernFactions:event.westernFactions}:{}), universeId: event.universeId || 'spy', id: event.id, name: event.name, company: event.company, date: event.date,
     startTime: event.startTime, endTime: event.endTime, logoUrl: event.logoUrl,
     status: event.status, registrationOpen: event.registrationOpen,
     revealAt: event.revealAt, revealed: event.revealed,
