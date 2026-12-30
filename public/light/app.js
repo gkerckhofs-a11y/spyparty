@@ -143,7 +143,37 @@ function editParticipant(id){const p=orgData.participants.find(p=>p.id===id);con
 function renderInspect(){const a=document.querySelector('#inspectAgency').value;document.querySelector('#inspectBoard').innerHTML=`<table><thead><tr><th>Participant présent</th><th>Hypothèse ${a}</th><th>Agence réelle</th></tr></thead><tbody>${orgData.participants.filter(p=>p.present).map(p=>`<tr><td>${esc(p.firstName+' '+p.lastName)}</td><td>${orgData.boards[a][p.id]||'NON IDENTIFIÉ'}</td><td>${p.agencyId}</td></tr>`).join('')}</tbody></table>`;}
 function renderResults(r){
  if(!r?.closed){app.innerHTML='<section class="narrow"><p class="eyebrow">SPY PARTY // 1964</p><h1>Le silence précède la vérité.</h1><p>L’opération est en cours. Le classement sera transmis après la clôture.</p></section>';return;}
- const winners=r.rankings.filter(x=>x.rank===1).map(x=>x.agencyId);app.innerHTML=`<p class="eyebrow">SPY PARTY // OPÉRATION TERMINÉE</p><h1>Les jeux sont faits.</h1><p>${esc(r.name)}</p><section>${r.rankings.map(row=>`<div class="result-row ${row.rank===1?'winner':''}"><span>${row.rank}</span><div>${row.agencyId}<small>${row.correct} identifications · ${row.complete} réseaux complets${r.revealed?' · '+row.infiltrationPoints+' points d’infiltration':''}</small></div><span>${row.points} <small>POINTS</small></span></div>`).join('')}</section><div class="declassified"><p class="eyebrow">${winners.length>1?'VICTOIRE PARTAGÉE':'MISSION ACCOMPLIE'}</p><h2>Félicitations ${winners.join(' & ')}.</h2><p>Le réseau ennemi n’avait presque plus de secrets pour vous.</p></div>${r.revealed?`<section class="declassified"><p class="eyebrow">DOSSIERS DÉCLASSIFIÉS</p><div id="revealCard"></div><div class="actions">${r.infiltrations.length?button('DOSSIER PRÉCÉDENT','previousReveal')+button('DOSSIER SUIVANT','nextReveal','primary'):''}${button('RÉVÉLER LA COMPOSITION DES AGENCES','showRoster')}</div><div id="realRoster" hidden class="split">${A.map(a=>`<section class="panel"><h3 style="color:${COLORS[a]}">${a}</h3>${r.roster.filter(p=>p.agencyId===a).map(p=>`<p>${esc(p.name)}</p>`).join('')}</section>`).join('')}</div></section>`:'<p class="muted">Le Centre doit encore autoriser la déclassification des identités.</p>'}`;
+ const winners=r.rankings.filter(x=>x.rank===1).map(x=>x.agencyId);const top=r.rankings[0].points;
+ const logo=a=>`<img alt="" src="/assets/legacy/agency-${a.toLowerCase()}-logo.png">`;
+ app.innerHTML=`<style>
+.final-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:stretch}
+.final-hero{text-align:center;border:1px solid #e2c46d80;padding:clamp(18px,3vw,48px) 12px;border-radius:12px;background:radial-gradient(ellipse at 50% 35%,var(--glow),transparent 70%),repeating-radial-gradient(circle at center,transparent 0 42px,#ffffff08 43px 44px),#10161e;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.final-hero h1{font-size:clamp(30px,4.2vw,68px);letter-spacing:-.03em;line-height:1.04;margin:10px 0;color:#ffe7a2;overflow-wrap:anywhere}
+.final-hero p{margin:0;font:700 13px/1.5 monospace;letter-spacing:2px;color:#ffe7a2}
+.final-hero strong{font:700 clamp(18px,2vw,32px) monospace}
+.final-seals{display:flex;justify-content:center;gap:6px;max-width:100%;margin:12px auto 4px}
+.final-seals img{width:min(var(--size),160px);min-width:0;object-fit:contain;filter:drop-shadow(0 6px 12px #0008)}
+.final-list{display:grid;gap:10px}
+.final-list .result-row{border:1px solid var(--tint);border-left:4px solid var(--ink);border-radius:8px;grid-template-columns:auto auto 1fr auto;gap:clamp(7px,1vw,18px);padding:14px clamp(8px,1vw,18px);font-size:clamp(20px,2.4vw,36px);line-height:1.1;background:linear-gradient(105deg,var(--tint),#111720);color:var(--ink)}
+.final-list .winner{box-shadow:inset 0 0 0 1px #ffe7a277}
+.final-list img{width:clamp(32px,5vw,68px);height:auto}
+.final-list small{font:12px/1.4 Arial,sans-serif;color:#d0d6df;margin-top:4px}
+.final-list b{text-align:right;color:#fff;font-variant-numeric:tabular-nums}
+.final-list i{font:700 .72em monospace}
+.final-list .meter{height:4px;background:#ffffff19;border-radius:6px;margin-top:8px;overflow:hidden}
+.final-list .meter div{height:100%;background:var(--ink)}
+#realRoster .panel{border-top:3px solid var(--team)}
+@media(min-width:900px){.final-grid{grid-template-columns:2fr 3fr}.final-list small{font-size:clamp(14px,1.1vw,19px)}}
+@media(max-width:500px){.final-grid{gap:12px}.final-list{gap:7px}.final-list .result-row{padding:10px 7px}.final-list small{font-size:11px}.final-hero h1{font-size:28px}.final-seals img{max-width:78px}}
+</style>
+<p class="eyebrow">OPÉRATION TERMINÉE · ${esc(r.name)}</p>
+<div class="final-grid">
+<section class="final-hero" style="--glow:${winners.length===1?COLORS[winners[0]]:'#e2c46d'}38">
+<p>★ &nbsp; ${winners.length>1?'VICTOIRE PARTAGÉE':'AGENCE VICTORIEUSE'} &nbsp; ★</p>
+<div class="final-seals" style="--size:${Math.min(32,64/winners.length)}vw">${winners.map(logo).join('')}</div>
+<h1>${winners.join(' &amp; ')}</h1><strong>${top} POINT${top>1?'S':''}</strong>
+</section>
+<section class="final-list" aria-label="Classement des agences">${r.rankings.map(row=>`<div class="result-row ${row.rank===1?'winner':''}" style="--ink:${COLORS[row.agencyId]};--tint:${COLORS[row.agencyId]}2b"><i>#${row.rank}</i>${logo(row.agencyId)}<div>${row.agencyId}<small>${row.correct} identifié${row.correct>1?'s':''} · ${row.complete} réseau${row.complete>1?'x':''} complet${row.complete>1?'s':''}${r.revealed?' · Infiltration +'+row.infiltrationPoints:''}</small><div class="meter"><div style="width:${top?100*row.points/top:0}%"></div></div></div><b>${row.points}<small>PTS</small></b></div>`).join('')}</section></div>${r.revealed?`<section class="declassified"><p class="eyebrow">DOSSIERS DÉCLASSIFIÉS</p><div id="revealCard"></div><div class="actions">${r.infiltrations.length?button('DOSSIER PRÉCÉDENT','previousReveal')+button('DOSSIER SUIVANT','nextReveal','primary'):''}${button('RÉVÉLER LA COMPOSITION DES AGENCES','showRoster')}</div><div id="realRoster" hidden class="split">${A.map(a=>`<section class="panel" style="--team:${COLORS[a]}"><h3 style="color:${COLORS[a]}">${a}</h3>${r.roster.filter(p=>p.agencyId===a).map(p=>`<p>${esc(p.name)}</p>`).join('')}</section>`).join('')}</div></section>`:'<p class="muted">Le Centre doit encore autoriser la déclassification des identités.</p>'}`;
  const reveal=()=>{const el=document.querySelector('#revealCard'),p=r.infiltrations?.[revealIndex];if(!el||!p)return;const explanation=!p.present?'Absent à la clôture : aucun bonus.':p.success?`${p.targetAgencyId} vous croyait membre de ses propres rangs.`:p.placedAs===p.agencyId?`${p.targetAgencyId} avait correctement identifié votre véritable camp.`:p.placedAs?`${p.targetAgencyId} vous avait classé au ${p.placedAs}, pas dans ses propres rangs.`:`${p.targetAgencyId} vous avait laissé non identifié.`;el.innerHTML=`<article class="reveal-card"><p class="eyebrow">AGENT DOUBLE // ${revealIndex+1} SUR ${r.infiltrations.length}</p><h2>${esc(p.name)}</h2><p>${p.agencyId} — Mission : infiltrer ${p.targetAgencyId}</p><h3>${p.success?'INFILTRATION RÉUSSIE':'INFILTRATION ÉCHOUÉE'}</h3><p>${explanation}</p><strong>+${p.bonus} points au ${p.agencyId}</strong></article>`;};reveal();bind('nextReveal','click',()=>{revealIndex=(revealIndex+1)%r.infiltrations.length;reveal();});bind('previousReveal','click',()=>{revealIndex=(revealIndex+r.infiltrations.length-1)%r.infiltrations.length;reveal();});bind('showRoster','click',()=>document.querySelector('#realRoster').hidden=false);
 }
 let stopFinal=null;
@@ -168,7 +198,7 @@ function followFinal(gen,mode,id){
    if(!projector && result?.revealed){
      document.querySelector('#realRoster').hidden=false;
      document.querySelector('#showRoster').hidden=true;
-     if(wasClosed)document.querySelector('.declassified + .declassified')?.scrollIntoView?.();
+     if(wasClosed)document.querySelector('.final-grid + .declassified')?.scrollIntoView?.();
    }
  },()=>{if(gen===routeGeneration)notice('Classement indisponible. Actualisez la page pour réessayer.',true);});
 }
