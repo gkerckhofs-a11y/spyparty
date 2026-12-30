@@ -12,11 +12,19 @@ if not (re.fullmatch('[a-z0-9-]+',event) and re.fullmatch('[0-9a-f]{24}',pid)
 token=subprocess.check_output(['gcloud','auth','print-access-token'],text=True).strip()
 def api(url,body=None,method=None,params=None):
     r=requests.request(method or ('POST' if body else 'GET'),url,json=body,params=params,
-        headers={'Authorization':'Bearer '+token},timeout=30,allow_redirects=False)
+        headers={'Authorization':'Bearer '+token,'X-Goog-User-Project':project},timeout=30,allow_redirects=False)
     if r.status_code==409 or (r.status_code==400 and 'FAILED_PRECONDITION' in r.text):return None
     if not r.ok or r.is_redirect:
-        reason=r.json().get('error',{}).get('message','').split(' ')[0]
-        sys.exit('Erreur Google '+str(r.status_code)+' '+(reason if re.fullmatch('[A-Z_]+',reason) else '')+' '+urlparse(url).hostname)
+        error=r.json().get('error',{})
+        step=url.split(':')[-1] if url.startswith(auth) else urlparse(url).hostname
+        print('Google',r.status_code,step,error.get('status',''))
+        for detail in error.get('details',[]):
+            for item in [detail.get('reason'),detail.get('metadata',{}).get('permission')]:
+                if item and re.fullmatch(r'[A-Za-z0-9_.-]{1,90}',item):print(item)
+        msg=error.get('message','')
+        if 'quota project' in msg.lower():print('Quota project required')
+        for perm in re.findall(r'firebaseauth\.[a-zA-Z.]+|serviceusage\.services\.use',msg):print(perm)
+        sys.exit('Requête refusée. Arrêt.')
     return r.json()
 auth='https://identitytoolkit.googleapis.com/v1/projects/'+project+'/accounts:'
 doc='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/lightEvents/'+event
@@ -61,6 +69,8 @@ Votre agence et votre rôle restent inchangés. Ne partagez pas ce lien. Si vous
 def main():
     d,p=check()
     u=account()
+    print('Adresse vérifiée :',bool(u.get('emailVerified')),flush=True)
+    if '--diagnostic' in sys.argv:return
     if u['email']==old:
         if u.get('emailVerified') or p.get('lastConnection',{}).get('integerValue'):sys.exit('Adresse déjà validée ou accès déjà utilisé. Arrêt pour diagnostic.')
         if d['fields']['status']['stringValue']!='EN JEU' or p['email']['stringValue']!=old:sys.exit('Session ou adresse modifiée')
