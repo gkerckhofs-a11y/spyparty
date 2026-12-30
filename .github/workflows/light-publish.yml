@@ -52,5 +52,11 @@ jobs:
         if: steps.request.outputs.release == 'true'
         run: |
           python3 tools/publish-light-wait.py
-          curl --retry 3 -fsS https://spy-party-b48ad.web.app/light/app.js -o "$RUNNER_TEMP/light.js"
-          cmp public/light/app.js "$RUNNER_TEMP/light.js"
+          for attempt in {1..10}; do
+            if curl -fsS https://spy-party-b48ad.web.app/light/app.js -o "$RUNNER_TEMP/light.js" && cmp -s public/light/app.js "$RUNNER_TEMP/light.js"; then
+              echo "Version publique vérifiée"
+              exit 0
+            fi
+            sleep 4
+          done
+          exit 1
