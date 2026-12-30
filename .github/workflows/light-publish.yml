@@ -2,7 +2,7 @@ name: Spy Party Light - publication
 on:
   push:
     branches: [feature/spy-party-light]
-    paths: ['deploy/light.sha256']
+    paths: ['deploy/light.sha256', '.github/workflows/light-publish.yml']
 permissions:
   contents: read
 concurrency:
@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Vérifier la version demandée
         run: |
           test "$(sha256sum public/light/app.js | cut -d' ' -f1)" = "$(cat deploy/light.sha256)"
@@ -30,7 +31,25 @@ jobs:
           project_id: spy-party-b48ad
           workload_identity_provider: projects/361954515401/locations/global/workloadIdentityPools/spy-light-gh/providers/github
           service_account: spy-light-release@spy-party-b48ad.iam.gserviceaccount.com
+      - name: Vérifier la connexion à Firebase Hosting en lecture seule
+        run: |
+          python3 - <<'PY'
+          import requests, subprocess
+          token = subprocess.check_output(['gcloud','auth','print-access-token'], text=True).strip()
+          url = 'https://firebasehosting.googleapis.com/v1beta1/projects/spy-party-b48ad/sites/spy-party-b48ad/channels/live'
+          r = requests.get(url, headers={'Authorization': 'Bearer '+token}, timeout=30)
+          r.raise_for_status()
+          print('Version Hosting active', r.json()['release']['version']['name'])
+          PY
+      - name: Détecter une demande explicite de publication
+        id: request
+        run: |
+          git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/changed"
+          if grep -Fxq deploy/light.sha256 "$RUNNER_TEMP/changed" && ! grep -Fxq .github/workflows/light-publish.yml "$RUNNER_TEMP/changed"; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publier le fichier Light et vérifier le résultat
+        if: steps.request.outputs.release == 'true'
         run: |
           python3 tools/publish-light-wait.py
           curl --retry 3 -fsS https://spy-party-b48ad.web.app/light/app.js -o "$RUNNER_TEMP/light.js"
