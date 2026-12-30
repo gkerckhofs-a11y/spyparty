@@ -18,7 +18,7 @@ path='/light/app.js'
 url='https://'+site+'.web.app'+path
 data=Path('public/light/app.js').read_bytes()
 sha=lambda b:hashlib.sha256(b).hexdigest()
-if sha(data)!='9b9fa321cae59366ee416dbcf2b3241a1d79376c19e1cc35247d8b10f0298f0c': raise SystemExit('Incorrect patch')
+if sha(data)!='5022309e1a629051cfd23238b31a4ac1a9beec0ecbd173666b0b83eb22c7b4e4': raise SystemExit('Incorrect patch')
 old=live()
 print('Version initiale',old)
 if sha(requests.get(url,timeout=30).content)!='c1cb3a16862392950c01b3b7353f9faed51e531e5db97ae606748693be715af7': raise SystemExit('Version en ligne différente')
