@@ -1,0 +1,37 @@
+name: Spy Party Light - publication
+on:
+  push:
+    branches: [feature/spy-party-light]
+    paths: ['deploy/light.sha256']
+permissions:
+  contents: read
+concurrency:
+  group: spy-light-live
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository_id == '1403058482' && github.actor == 'gkerckhofs-a11y'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Vérifier la version demandée
+        run: |
+          test "$(sha256sum public/light/app.js | cut -d' ' -f1)" = "$(cat deploy/light.sha256)"
+          node --check public/light/app.js
+          python3 -c 'import requests'
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          project_id: spy-party-b48ad
+          workload_identity_provider: projects/361954515401/locations/global/workloadIdentityPools/spy-light-gh/providers/github
+          service_account: spy-light-release@spy-party-b48ad.iam.gserviceaccount.com
+      - name: Publier le fichier Light et vérifier le résultat
+        run: |
+          python3 tools/publish-light-wait.py
+          curl --retry 3 -fsS https://spy-party-b48ad.web.app/light/app.js -o "$RUNNER_TEMP/light.js"
+          cmp public/light/app.js "$RUNNER_TEMP/light.js"
