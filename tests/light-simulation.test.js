@@ -8,26 +8,22 @@ const protocols = Object.fromEntries(c.AGENCIES.map(a => [a, {approachPhrase:`ap
 function ledger(e, agency) {
   const present = c.entries(e).filter(p => p.present);
   const board = e.boards[agency];
-  let correct = 0, complete = 0, bonus = 0;
+  let correct = 0, complete = 0;
   for (const p of present) if (board[p.id] === p.agencyId) correct++;
   for (const other of c.AGENCIES.filter(a => a !== agency)) {
     const actual = present.filter(p => p.agencyId === other).map(p => p.id).sort();
     const guessed = present.filter(p => board[p.id] === other).map(p => p.id).sort();
     if (actual.length && JSON.stringify(actual) === JSON.stringify(guessed)) complete++;
   }
-  for (const p of present.filter(p => p.agencyId === agency && p.doubleAgent)) {
-    const target = p.doubleAgent.targetAgencyId;
-    if (e.boards[target][p.id] === target) bonus += e.pointsInfiltration;
-  }
-  return {correct, complete, points:correct * e.pointsCorrect + complete * e.pointsComplete + bonus};
+  return {correct, complete, points:correct * e.pointsCorrect + complete * e.pointsComplete};
 }
 
-for (const size of [4, 8, 16, 40, 100, 200, 500]) for (const doubles of [false, true]) {
-  test(`10 complete games: ${size} initial players, doubles=${doubles}`, () => {
+for (const size of [4, 8, 16, 40, 69, 100, 200, 500]) {
+  test(`10 complete games: ${size} initial players`, () => {
     for (let run = 0; run < 10; run++) {
-      const e = c.createEvent(`simulation-${size}-${doubles}-${run}`, {
-        name:'Simulation fictive', maxParticipants:500, doubles,
-        pointsCorrect:run % 3, pointsComplete:run % 5, pointsInfiltration:run % 7,
+      const e = c.createEvent(`simulation-${size}-${run}`, {
+        name:'Simulation fictive', maxParticipants:500,
+        pointsCorrect:run % 3, pointsComplete:run % 5,
         revealAt:100
       }, protocols, 0);
       for (let i = 0; i < size; i++) {
@@ -38,30 +34,24 @@ for (const size of [4, 8, 16, 40, 100, 200, 500]) for (const doubles of [false, 
       const counts = c.AGENCIES.map(a => roster.filter(p => p.agencyId === a).length);
       assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
       c.transition(e, 'ready', 10);
-      assert.equal(roster.filter(p => p.doubleAgent).length, doubles ? 4 : 0);
-      assert.equal(new Set(Object.values(e.targets)).size, 4);
-      for (const a of c.AGENCIES) assert.notEqual(e.targets[a], a);
       for (const p of roster) {
         assert.equal(c.register(e, {email:p.email}, 20).participant.id, p.id);
         assert.equal(c.dossier(e, p.id, 99).agencyId, undefined);
         const d = c.dossier(e, p.id, 100);
         assert.equal(d.agencyId, p.agencyId);
-        for (const other of c.AGENCIES.filter(a => a !== p.agencyId)) {
-          assert.ok(!JSON.stringify(d).includes(`reply-${other}`));
-          assert.ok(!JSON.stringify(d).includes(`gesture-${other}`));
-        }
+        assert.notEqual(d.clue.agencyId,p.agencyId);
+        assert.equal(d.clue.value,protocols[d.clue.agencyId][d.clue.kind]);
       }
       if (size >= 8) {
-        const absent = roster.find(p => p.doubleAgent) || roster[0];
+        const absent = roster[0];
         c.presence(e, absent.id, false);
-        if (doubles) assert.equal(c.entries(e).filter(p => p.doubleAgent).length, 4);
       }
       c.transition(e, 'start', 100);
       if (size < 500) {
         for (const manual of [false, true]) {
           const p = c.register(e, {firstName:'Retardataire', lastName:String(manual), email:`late${manual}@example.test`}, 101, manual).participant;
           assert.equal(p.present, true);
-          assert.equal(p.doubleAgent, null);
+          assert.ok(c.dossier(e,p.id,101).clue);
         }
       }
       for (const a of c.AGENCIES) {
@@ -70,11 +60,12 @@ for (const size of [4, 8, 16, 40, 100, 200, 500]) for (const doubles of [false, 
         c.entries(e).filter(p => p.present).forEach((p, i) => {
           const choice = (i + run + c.AGENCIES.indexOf(a)) % 6;
           const guess = choice === 0 ? null : choice <= 3 ? p.agencyId : c.AGENCIES[(i + run) % 4];
+          if(actor.id===p.id) return assert.throws(()=>c.assign(e,actor.id,p.id,guess,101));
           c.assign(e, actor.id, p.id, guess, 101);
         });
       }
       if (run % 2 === 0) {
-        const departing = c.entries(e).find(p => p.present && p.doubleAgent) || roster[0];
+        const departing = c.entries(e).find(p => p.present);
         c.presence(e, departing.id, false);
         for (const a of c.AGENCIES) assert.equal(e.boards[a][departing.id], undefined);
       }
