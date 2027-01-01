@@ -90,3 +90,16 @@ Only the two Light functions are selected; this avoids redeploying unrelated cla
 ## Current verification boundary
 
 Implementation and automated checks are prepared. Email/password provider activation has been verified in the existing Firebase console. Production publication and custom SMTP delivery are **not** claimed by these source files. Cloud Shell was unavailable in the working browser during this implementation; no local Firebase CLI account was authorized. The final multi-phone production rehearsal remains required.
+
+### Light themes
+
+Choose Spy Party, High Noon or Cosa Nostra when creating a session. Existing events default to Spy Party. The internal team IDs remain stable across themes. The private server protocols and invitations use the selected setting. The player interface, organizer and results use the corresponding emblems.
+
+| Internal ID | High Noon | Cosa Nostra |
+| --- | --- | --- |
+| SIS | Les Coyotes | Cosa Nostra |
+| CIA | Les Desperados | Camorra |
+| KGB | Les Dalton | Triades |
+| SDECE | Les Shérifs | Bratva |
+
+Run `npm run preview:fixture -- western` or `npm run preview:fixture -- mafia` for local fixtures. Publish both Light functions (API and email delivery) and the client together.
