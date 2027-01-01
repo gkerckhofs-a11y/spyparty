@@ -1,4 +1,5 @@
 'use strict';
+const worlds = require('./universes');
 const crypto = require('node:crypto');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
@@ -55,7 +56,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
     p.lastEmailQueued = now; p.emailStatus = 'EN ATTENTE';
     const queueRef = ref.collection('emails').doc();
     p.lastEmailId = queueRef.id;
-    tx.create(queueRef, { participantId: p.id, to: p.email, name: event.name,
+    tx.create(queueRef, { universeId: event.universeId || 'spy', participantId: p.id, to: p.email, name: event.name,
       personalUrl: link(event, p), status: 'PENDING', createdAt: now });
   }
   async function rateLimit(request, eventId) {
@@ -198,11 +199,12 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
       const from = config.from || 'SPY PARTY <Guillaume@leludificateur.be>';
       if (!config.transport) throw new Error('MAIL_CONFIGURATION');
       const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      await transporter.sendMail({ from, to: mail.to,
+      const message = ['mafia','western'].includes(mail.universeId) ? worlds.invite(mail,escape) : {
         subject: 'SPY PARTY — Votre dossier confidentiel',
         text: `AGENT,\n\nVotre inscription à Spy Party est confirmée pour ${mail.name}.\n\nVotre identité, votre protocole et vos instructions sont strictement confidentiels.\nNe transférez pas ce message. Ne montrez pas votre écran. Ne révélez pas votre agence.\n\nOUVRIR MON DOSSIER CONFIDENTIEL\n${mail.personalUrl}\n\nVos alliés sont quelque part parmi les invités. Retrouvez-les… sans permettre aux autres agences de comprendre qui vous cherchez.`,
         html: `<div style="background:#090c10;color:#f4f1e8;padding:32px;font-family:Arial"><p style="color:#e2c46d">SPY PARTY // 1964</p><h1>DOSSIER CONFIDENTIEL</h1><p>AGENT,</p><p>Votre inscription à <strong>${escape(mail.name)}</strong> est confirmée.</p><p>Votre identité, votre protocole et vos instructions sont strictement confidentiels.</p><p><strong>Ne transférez pas ce message. Ne montrez pas votre écran. Et surtout : ne révélez pas votre agence.</strong></p><p><a style="display:inline-block;background:#e2c46d;color:#090c10;padding:16px" href="${escape(mail.personalUrl)}">OUVRIR MON DOSSIER CONFIDENTIEL</a></p><p>Vos alliés sont quelque part parmi les invités. Retrouvez-les… sans permettre aux autres agences de comprendre qui vous cherchez.</p></div>`
-      });
+      };
+      await transporter.sendMail({ from, to:mail.to, ...message });
       await ref.update({ status: 'SENT', sentAt: Date.now() });
     } catch (_) {
       status = 'ÉCHEC D’ENVOI';

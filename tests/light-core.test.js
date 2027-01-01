@@ -56,3 +56,36 @@ test('close idempotent, frozen presence/config/registration/boards',()=>{const e
 test('reveal only after close and explicit declassification',()=>{const e=event();c.transition(e,'start');assert.deepEqual(c.finalView(e),{closed:false});assert.throws(()=>c.transition(e,'reveal'));c.transition(e,'close');assert.equal(c.finalView(e).infiltrations,undefined);assert.equal(c.finalView(e).roster,undefined);c.transition(e,'reveal');assert.equal(c.finalView(e).infiltrations,undefined);assert.equal(c.finalView(e).roster.length,16);});
 test('tie-break by complete enemy agencies then shared rank',()=>{const e=event(4);e.pointsCorrect=0;e.pointsComplete=0;const p=team(e,'CIA')[0];e.boards.SIS[p.id]='CIA';const rows=c.score(e).rankings;assert.equal(rows[0].agencyId,'SIS');assert.equal(rows[0].rank,1);assert.ok(rows.slice(1).every(r=>r.rank===2));});
 test('input validation rejects malformed names/email/settings',()=>{assert.throws(()=>c.createEvent('id',{name:''},protocols));const e=event();assert.throws(()=>c.register(e,{firstName:'A',lastName:'B',email:'bad'}));assert.throws(()=>c.configure(e,{pointsCorrect:-1}));assert.throws(()=>c.configure(e,{maxParticipants:501}));assert.throws(()=>c.configure(e,{logoUrl:'javascript:alert(1)'}));});
+
+for(const universeId of ['spy','western','mafia'])test(universeId+' uses the same investigation and scores',()=>{
+ const e=c.createEvent('test',{name:'Test',universeId},protocols);
+ for(let i=0;i<16;i++){
+  const p=c.register(e,{firstName:'Test',lastName:String(i),email:i+'@example.test'}).participant;
+  c.presence(e,p.id,true);
+ }
+ c.configure(e,{universeId:'other'});
+ c.transition(e,'start');
+ assert.equal(c.publicEvent(e).universeId,universeId);
+ for(const a of c.AGENCIES){
+  const [actor,mate]=team(e,a);
+  const d=c.dossier(e,actor.id);
+  assert.equal(d.event.universeId,universeId);
+  assert.equal(d.clue.value,e.protocols[d.clue.agencyId][d.clue.kind]);
+  assert.notEqual(d.clue.agencyId,a);
+  assert.ok(d.clue.value);
+  assert.equal(d.protocol.approachPhrase===protocols[a].approachPhrase,universeId==='spy');
+  assert.ok(!JSON.stringify(c.boardView(e,a)).includes(d.clue.value));
+  assert.throws(()=>c.assign(e,actor.id,actor.id,a),{code:'permission-denied'});
+  for(const p of c.entries(e))c.assign(e,p.id===actor.id?mate.id:actor.id,p.id,p.agencyId);
+ }
+ c.transition(e,'close');
+ assert.ok(c.finalView(e).rankings.every(r=>r.rank===1&&r.points===25));
+ c.transition(e,'reveal');
+ assert.equal(c.finalView(e).universeId,universeId);
+ assert.equal(c.finalView(e).roster.length,16);
+});
+test('existing Spy Party records retain identity and unknown universes are refused',()=>{
+ const e=event();delete e.universeId;
+ assert.equal(c.publicEvent(e).universeId,'spy');
+ assert.throws(()=>c.createEvent('bad',{name:'Test',universeId:'unknown'},protocols));
+});
