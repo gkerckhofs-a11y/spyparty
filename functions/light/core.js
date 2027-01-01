@@ -32,22 +32,27 @@ function settings(input = {}) {
     name: text(input.name), company: String(input.company || '').slice(0, 120),
     date: String(input.date || '').slice(0, 10), startTime: String(input.startTime || '').slice(0, 5),
     endTime: String(input.endTime || '').slice(0, 5), logoUrl, maxParticipants, revealAt,
-    doubles: input.doubles === true, announceDoubles: input.announceDoubles !== false,
-    pointsCorrect: number(input.pointsCorrect, 1), pointsComplete: number(input.pointsComplete, 3),
-    pointsInfiltration: number(input.pointsInfiltration, 3)
+    pointsCorrect: number(input.pointsCorrect, 1), pointsComplete: number(input.pointsComplete, 3)
   };
 }
-function cycle() {
-  const order = [...AGENCIES];
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]];
-  }
-  return Object.fromEntries(order.map((agency, i) => [agency, order[(i + 1) % order.length]]));
+// Within a team, each trio covers all rival agencies and all signal types.
+const signals = ['approachPhrase', 'confirmationPhrase', 'gesture'];
+function clueFor(event, p) {
+  const others = AGENCIES.filter(a => a !== p.agencyId);
+  // Previously registered players have no slot. Firestore map order is not stable.
+  const slot = p.clueSlot ?? entries(event)
+    .filter(q => q.agencyId === p.agencyId && q.clueSlot == null)
+    .sort((a,b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    .findIndex(q => q.id === p.id);
+  const offset = event.clueOffsets?.[p.agencyId] ?? 0;
+  const agencyId = others[(slot + offset) % 3];
+  const kind = signals[(slot + Math.floor(slot / 3) + Math.floor(offset / 3)) % 3];
+  return { agencyId, kind, value: event.protocols[agencyId][kind] };
 }
 function createEvent(id, input, protocols, now = Date.now()) {
   return { id, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
     participants: {}, boards: Object.fromEntries(AGENCIES.map(a => [a, {}])),
-    protocols, targets: cycle(), rolesPrepared: false, revealed: false,
+    protocols, clueOffsets: Object.fromEntries(AGENCIES.map(a => [a, crypto.randomInt(9)])), revealed: false,
     result: null, revision: 0, rosterRevision: 0, createdAt: now };
 }
 function register(event, input, now = Date.now(), manual = false) {
@@ -61,26 +66,11 @@ function register(event, input, now = Date.now(), manual = false) {
   const agencyId = pick(AGENCIES.filter(a => counts[a] === minimum));
   const p = { id: crypto.randomBytes(12).toString('hex'), firstName: text(input.firstName, 60),
     lastName: text(input.lastName, 60), email: address, agencyId, present: event.status === 'EN JEU' || (manual && input.present === true),
-    uid: null, doubleAgent: null,
+    uid: null, clueSlot: counts[agencyId],
     createdAt: now, lastConnection: null, emailStatus: 'NON ENVOYÉ', lastEmailQueued: 0 };
   event.participants[p.id] = p;
   event.rosterRevision++;
   return { participant: p, created: true };
-}
-function prepareDoubles(event) {
-  if (event.status === 'EN JEU' || event.status === 'TERMINÉ') return;
-  if (!event.doubles) {
-    entries(event).forEach(p => { p.doubleAgent = null; });
-    return;
-  }
-  if (!event.rolesPrepared) return;
-  for (const agencyId of AGENCIES) {
-    const team = entries(event).filter(p => p.agencyId === agencyId);
-    const current = team.find(p => p.doubleAgent && p.present);
-    team.forEach(p => { if (p !== current) p.doubleAgent = null; });
-    const candidates = team.filter(p => p.present);
-    if (!current && candidates.length) pick(candidates).doubleAgent = { targetAgencyId: event.targets[agencyId] };
-  }
 }
 function presence(event, id, present) {
   if (event.status === 'TERMINÉ') fail('La présence est figée après clôture.');
@@ -92,19 +82,18 @@ function presence(event, id, present) {
     // A returning/late participant always starts unidentified in every board.
     for (const agency of AGENCIES) delete event.boards[agency][id];
   }
-  prepareDoubles(event);
 }
 function configure(event, input) {
   if (['EN JEU', 'TERMINÉ'].includes(event.status)) fail('La configuration est figée pendant la partie.');
   const next = settings({ ...event, ...input });
   if (next.maxParticipants < entries(event).length) fail('Capacité inférieure au nombre d’inscrits.');
   Object.assign(event, next);
-  prepareDoubles(event);
 }
 function assign(event, actorId, targetId, agencyId, now = Date.now()) {
   const actor = event.participants[actorId], target = event.participants[targetId];
   if (event.status !== 'EN JEU' || now < event.revealAt) fail('La grille est verrouillée.');
   if (!actor?.present || !target?.present) fail('Seuls les participants présents peuvent jouer.');
+  if (typeof targetId !== 'string' || actor.id === target.id) fail('Seul un coéquipier peut modifier votre classement.', 'permission-denied');
   if (agencyId !== null && !AGENCIES.includes(agencyId)) fail('Agence invalide.', 'invalid-argument');
   if (agencyId === null) delete event.boards[actor.agencyId][targetId];
   else event.boards[actor.agencyId][targetId] = agencyId;
@@ -118,21 +107,12 @@ function score(event) {
       roster.some(p => p.agencyId === a) &&
       roster.every(p => (p.agencyId === a) === (board[p.id] === a))).length;
     return { agencyId, correct, complete, normalPoints: correct * event.pointsCorrect,
-      completePoints: complete * event.pointsComplete, infiltrationPoints: 0 };
+      completePoints: complete * event.pointsComplete };
   });
-  const infiltrations = event.doubles ? entries(event).filter(p => p.doubleAgent).map(p => {
-    const target = p.doubleAgent.targetAgencyId;
-    const placedAs = event.boards[target][p.id] || null;
-    const success = p.present && placedAs === target;
-    const bonus = success ? event.pointsInfiltration : 0;
-    results.find(r => r.agencyId === p.agencyId).infiltrationPoints += bonus;
-    return { id: p.id, name: `${p.firstName} ${p.lastName}`, agencyId: p.agencyId,
-      targetAgencyId: target, present: p.present, placedAs, success, bonus };
-  }) : [];
-  results.forEach(r => { r.points = r.normalPoints + r.completePoints + r.infiltrationPoints; });
+  results.forEach(r => { r.points = r.normalPoints + r.completePoints; });
   results.sort((a, b) => b.points - a.points || b.complete - a.complete);
   results.forEach((r, i) => { r.rank = i && r.points === results[i - 1].points && r.complete === results[i - 1].complete ? results[i - 1].rank : i + 1; });
-  return { rankings: results, infiltrations };
+  return { rankings: results };
 }
 function transition(event, action, now = Date.now()) {
   if (action === 'close') {
@@ -143,7 +123,6 @@ function transition(event, action, now = Date.now()) {
     event.revealed = true;
   } else if (action === 'ready' || action === 'start') {
     if (['EN JEU', 'TERMINÉ'].includes(event.status)) fail('La partie a déjà commencé ou est terminée.');
-    event.rolesPrepared = true; prepareDoubles(event);
     event.status = action === 'start' ? 'EN JEU' : 'PRÊT';
     if (action === 'start') event.startedAt = now;
   } else fail('Action inconnue.', 'invalid-argument');
@@ -153,7 +132,6 @@ function publicEvent(event) {
     startTime: event.startTime, endTime: event.endTime, logoUrl: event.logoUrl,
     status: event.status, registrationOpen: event.registrationOpen,
     revealAt: event.revealAt, revealed: event.revealed,
-    announceDoubles: event.doubles && event.announceDoubles,
     pointsCorrect: event.pointsCorrect, pointsComplete: event.pointsComplete,
     full: entries(event).length >= event.maxParticipants, revision: event.revision, rosterRevision: event.rosterRevision };
 }
@@ -162,12 +140,8 @@ function dossier(event, id, now = Date.now()) {
   if (!p) fail('Accès au dossier refusé.', 'permission-denied');
   const base = { event: publicEvent(event), name: `${p.firstName} ${p.lastName}`, present: p.present };
   if (now < event.revealAt) return { ...base, sealed: true };
-  const result = { ...base, sealed: false, agencyId: p.agencyId, protocol: event.protocols[p.agencyId] };
-  if (event.doubles && p.doubleAgent) {
-    const target = p.doubleAgent.targetAgencyId;
-    result.doubleAgent = { targetAgencyId: target, approachPhrase: event.protocols[target].approachPhrase, bonus: event.pointsInfiltration };
-  }
-  return result;
+  return { ...base, sealed: false, participantId: p.id, agencyId: p.agencyId,
+    protocol: event.protocols[p.agencyId], clue: clueFor(event, p) };
 }
 function boardView(event, agencyId) {
   return { event: publicEvent(event), assignments: event.boards[agencyId],
@@ -176,8 +150,8 @@ function boardView(event, agencyId) {
 function finalView(event) {
   if (event.status !== 'TERMINÉ') return { closed: false };
   return { closed: true, name: event.name, revealed: event.revealed, rankings: event.result.rankings,
-    ...(event.revealed ? { infiltrations: event.result.infiltrations,
+    ...(event.revealed ? { 
       roster: entries(event).filter(p => p.present).map(p => ({ name: `${p.firstName} ${p.lastName}`, agencyId: p.agencyId })) } : {}) };
 }
 module.exports = { AGENCIES, GameError, fail, entries, text, email, createEvent, register, configure,
-  prepareDoubles, presence, assign, score, transition, publicEvent, dossier, boardView, finalView };
+  presence, assign, score, transition, publicEvent, dossier, boardView, finalView };
