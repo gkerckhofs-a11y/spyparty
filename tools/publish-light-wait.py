@@ -18,10 +18,10 @@ path='/light/app.js'
 url='https://'+site+'.web.app'+path
 data=Path('public/light/app.js').read_bytes()
 sha=lambda b:hashlib.sha256(b).hexdigest()
-if sha(data)!='15ad7d09bb50cca7da2af49e6c2d1ac63276214b7e0e79824affeb0bcf9efe67': raise SystemExit('Incorrect patch')
+if sha(data)!='b33f4df6ebbc04265c41f9381bf895f888e928001eeab7dd0ff30ce1e6a03fc3': raise SystemExit('Incorrect patch')
 old=live()
 print('Version initiale',old)
-if sha(requests.get(url,timeout=30).content)!='6db70f67aae7b95060ce952760bb2136c6b616f50e84d8014ff9740675b299c8': raise SystemExit('Version en ligne différente')
+if sha(requests.get(url,timeout=30).content)!='15ad7d09bb50cca7da2af49e6c2d1ac63276214b7e0e79824affeb0bcf9efe67': raise SystemExit('Version en ligne différente')
 def files(v):
     out={}
     page=''
@@ -42,6 +42,6 @@ for h in res.get('uploadRequiredHashes',[]):
     call(res['uploadUrl']+'/'+h,'POST',data=blob)
 call(v,'PATCH',params={'updateMask':'status'},json={'status':'FINALIZED'})
 if files(v)!=manifest or call(v).get('config',{})!=config or live()!=old:raise SystemExit('Publication interrompue')
-call(root+'/releases','POST',params={'versionName':v},json={'message':'Light - palmarès illustré'})
+call(root+'/releases','POST',params={'versionName':v},json={'message':'Light - Spy Party, High Noon, Cosa Nostra'})
 print('Version publiée',v)
 print('Contrôle public OK' if sha(requests.get(url,timeout=30).content)==sha(data) else 'Contrôle public à refaire')
