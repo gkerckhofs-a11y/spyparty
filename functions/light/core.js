@@ -1,4 +1,5 @@
 'use strict';
+const worlds = require('./universes');
 const crypto = require('node:crypto');
 const AGENCIES = Object.freeze(['SIS', 'CIA', 'KGB', 'SDECE']);
 class GameError extends Error {
@@ -52,7 +53,7 @@ function clueFor(event, p) {
 function createEvent(id, input, protocols, now = Date.now()) {
   return { id, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
     participants: {}, boards: Object.fromEntries(AGENCIES.map(a => [a, {}])),
-    protocols, clueOffsets: Object.fromEntries(AGENCIES.map(a => [a, crypto.randomInt(9)])), revealed: false,
+    protocols, ...worlds.setup(input, AGENCIES, fail), clueOffsets: Object.fromEntries(AGENCIES.map(a => [a, crypto.randomInt(9)])), revealed: false,
     result: null, revision: 0, rosterRevision: 0, createdAt: now };
 }
 function register(event, input, now = Date.now(), manual = false) {
@@ -128,7 +129,7 @@ function transition(event, action, now = Date.now()) {
   } else fail('Action inconnue.', 'invalid-argument');
 }
 function publicEvent(event) {
-  return { id: event.id, name: event.name, company: event.company, date: event.date,
+  return { ...worlds.publicTheme(event), id: event.id, name: event.name, company: event.company, date: event.date,
     startTime: event.startTime, endTime: event.endTime, logoUrl: event.logoUrl,
     status: event.status, registrationOpen: event.registrationOpen,
     revealAt: event.revealAt, revealed: event.revealed,
@@ -149,7 +150,7 @@ function boardView(event, agencyId) {
 }
 function finalView(event) {
   if (event.status !== 'TERMINÉ') return { closed: false };
-  return { closed: true, name: event.name, revealed: event.revealed, rankings: event.result.rankings,
+  return { ...worlds.publicTheme(event), closed: true, name: event.name, revealed: event.revealed, rankings: event.result.rankings,
     ...(event.revealed ? { 
       roster: entries(event).filter(p => p.present).map(p => ({ name: `${p.firstName} ${p.lastName}`, agencyId: p.agencyId })) } : {}) };
 }
