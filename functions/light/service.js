@@ -47,7 +47,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
       const result = await fn(event, tx, ref);
       publish(tx, ref, event, previous);
       return result === undefined ? { ok: true } : result;
-    });
+    }, { maxAttempts: 8 });
   }
   function queueMail(event, p, tx, ref, force = false) {
     const now = Date.now();
@@ -66,7 +66,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
       const snap = await tx.get(ref), count = snap.exists ? snap.data().count : 0;
       if (count >= 600) core.fail('Trop de demandes. Réessayez plus tard.', 'resource-exhausted');
       tx.set(ref, { count: count + 1, expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 86400000) });
-    });
+    }, { maxAttempts: 8 });
   }
   const api = onCall({ maxInstances: 20 }, async request => {
     try {
