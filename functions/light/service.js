@@ -136,8 +136,8 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         // Tokens are only exposed by the explicit personalLink organizer action.
         const { protocols, ...details } = event;
         return { ...details, participants: core.entries(event).map(p => {
-          const { uid, ...safe } = p;
-          return { ...safe, ...(p.doubleAgent ? { leakedPhrase: event.protocols[p.doubleAgent.targetAgencyId].approachPhrase } : {}) };
+          const { uid, doubleAgent, clueSlot, ...safe } = p;
+          return safe;
         }), registrationUrl: `${origin()}/event/${eventId}` };
       }
       if (action === 'personalLink') {
@@ -153,7 +153,6 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
           event.registrationOpen = data.open === true;
         } else if (action === 'add') {
           const { participant } = core.register(event, data.participant || {}, Date.now(), true);
-          core.prepareDoubles(event);
           queueMail(event, participant, tx, ref);
         } else if (action === 'edit') {
           if (['EN JEU', 'TERMINÉ'].includes(event.status)) core.fail('L’identité est figée après le lancement.');
