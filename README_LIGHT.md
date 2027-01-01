@@ -9,12 +9,11 @@ V1 implementation, isolated from the classic game. Public player routes are `/li
 - Same email within one event always resolves to the existing participant. A duplicate public enrolment response never discloses agency, role or existence. Email/password accounts are project-wide; event identities remain separate.
 - Before the start, self-enrolled players default to absent until checked in. Manual registration offers a presence checkbox. During play, new manual or form enrolments default to present and appear unidentified on all boards. The organizer can reopen or close the form during play; manual additions remain possible with the form closed.
 - “Retirer” marks a player absent, removes them from all boards and excludes them from scoring. Identity/agency/history remain. Restoring presence resets all hypotheses concerning that person. Presence freezes at closure.
-- Doubles default off, exactly one per agency with a present candidate. Designation happens on Ready (or Start), giving organizers time to check presence. The target mapping is one random four-agency cycle created once per event. Pre-start absence replaces the role within the same real agency; after Start no replacement occurs. A double absent at closure earns no bonus.
-- Small teams produce a warning, never an arbitrary game-blocking minimum. If an agency has no present candidates, its role remains unfilled and visible as pending to the organizer.
-- Before opening, the server returns no own-agency/protocol/black mission. Firestore board rules also check the server time.
-- Announced double-agent rules appear on the event welcome screen and in Rules only when the feature and announcement option are both enabled. Neither the count nor identities are disclosed.
-- Complete enemy-agency bonus requires an exact nonempty set: every present real member in the correct column and no present impostor. Own-agency members still count for normal correct-placement points. Base points, complete-agency bonus, infiltration bonus are independently configurable before play.
-- Closing is atomic and idempotent. The final state, locked boards and scores commit together. Ties use completed enemy agencies, then shared ranks. Separate organizer declassification reveals actual agencies and doubles after closure. Final copy distinguishes correct identification, third-agency placement, unidentified and absent outcomes.
+- A player cannot place, move or clear their own row. An authenticated teammate must classify them. Plan at least two present per agency.
+- Each unsealed dossier includes one private clue naming a rival agency and one of its signals. Within each team of nine consecutive registrations all nine combinations occur once. Absences do not change clues.
+- Closed scores remain frozen. Deploy the updated Light API with the UI. Hosting alone cannot enforce the rule.
+- Complete enemy-agency bonus requires an exact nonempty set: every present real member in the correct column and no present impostor. Own-agency members still count for normal correct-placement points. Base points and complete-agency bonus are independently configurable before play.
+- Closing is atomic and idempotent. The final state, locked boards and scores commit together. Ties use completed enemy agencies, then shared ranks. Separate organizer declassification reveals actual agencies after closure.
 - UI is French, immersive, second person “vous”, using original protocol fields and original `/assets/legacy/agency-*` images plus `/assets/missions/M14_Infiltration.png`.
 
 ## Isolation / security
@@ -86,8 +85,21 @@ firebase deploy --project spy-party-b48ad --only functions:lightApi,functions:li
 Only the two Light functions are selected; this avoids redeploying unrelated classic handlers. Review the complete Hosting tree before deployment. Do not deploy a partial reconstructed checkout or `dist/` fixtures.
 
 4. Open `/light/#org`, create a named test event, copy its registration link, test email/password/verification/reset on two accounts, mark presence, set Ready, start, edit the same board on multiple phones, add/retire a participant, close and declassify.
-5. Check failed resend, sealed dossier, unannounced doubles, no-doubles event and actual inbox receipt before a client event.
+5. Check failed resend, sealed dossier, private clue, disabled own row and actual inbox receipt before a client event.
 
 ## Current verification boundary
 
 Implementation and automated checks are prepared. Email/password provider activation has been verified in the existing Firebase console. Production publication and custom SMTP delivery are **not** claimed by these source files. Cloud Shell was unavailable in the working browser during this implementation; no local Firebase CLI account was authorized. The final multi-phone production rehearsal remains required.
+
+### Light themes
+
+Choose Spy Party, High Noon or Cosa Nostra when creating a session. Existing events default to Spy Party. The internal team IDs remain stable across themes. The private server protocols and invitations use the selected setting. The player interface, organizer and results use the corresponding emblems.
+
+| Internal ID | High Noon | Cosa Nostra |
+| --- | --- | --- |
+| SIS | Les Coyotes | Cosa Nostra |
+| CIA | Les Desperados | Camorra |
+| KGB | Les Dalton | Triades |
+| SDECE | Les Shérifs | Bratva |
+
+Run `npm run preview:fixture -- western` or `npm run preview:fixture -- mafia` for local fixtures. Publish both Light functions (API and email delivery) and the client together.
