@@ -17,11 +17,19 @@ const marks = {
  <path fill="#ffc756" stroke="none" d="M0 -45L2 -38 9 -40 4 -35 9 -31 2 -32 0 -26 -2 -32 -9 -31 -4 -35 -9 -40 -2 -38Z"/>
  <rect x="-8" y="-25" width="16" height="62" rx="4" fill="#ba3126"/>
  <path stroke="#ff8260" d="M-4 -21V32"/><path fill="#efd09a" d="M-8 -15H8V-8H-8ZM-8 20H8V27H-8Z"/>`,43),
- dalton: crossed(`<path fill="#d4dbd8" d="M-5 -39H5V-36H8V-32H5V-7L10 -5V9H4L5 14H-6L-11 6V-7H-5Z"/>
- <path stroke="#484653" d="M0 -37V-11M-8 -6H7M-7 0H7M-7 5H5"/>
- <path fill="none" stroke="#f8ce81" d="M3 9Q14 10 11 18Q9 23 0 18M6 10V15"/>
- <path fill="#b8794a" d="M-8 8L4 13Q-5 19 -4 33L-20 29Q-15 23 -16 16Z"/>
- <path stroke="#ffd99b" d="M-10 15L-12 25"/>`,41),
+ dalton: [-1,1].map(side=>`<g transform="translate(50 42) scale(${side} 1) rotate(-31)" stroke-width="1.7">
+  <path fill="#f3cb7c" d="M-23 4H-8V10Q-8 17-14 17H-20L-23 14ZM-20 8V13Q-13 18-12 12V8Z" fill-rule="evenodd"/>
+  <path fill="none" stroke="#ffe0a2" stroke-width="1.6" d="M-17 8Q-18 11-15 12"/>
+  <path fill="#e1ae62" d="M-28 2L-17 5Q-25 11-24 19L-36 23Q-42 19-38 14L-31 6Z"/>
+  <path fill="#9d4929" d="M-28 6L-23 7Q-28 13-27 18L-36 20Q-39 17-35 14Z"/>
+  <circle cx="-31" cy="14" r="1.6" fill="#ffda88" stroke="none"/>
+  <path fill="#e7e6d9" d="M-10 -4H24L26 -7H30V-4H34V3H28V6H-12Z"/>
+  <path fill="#778395" stroke="none" d="M-10 0H33V2H-10Z"/>
+  <path fill="#efb756" d="M-9 -5H-24L-28 -10H-33L-29 -4V3L-23 8H-10Z"/>
+  <rect x="-24" y="-7" width="14" height="14" rx="3" fill="#b5bfca"/>
+  <path stroke="#454455" stroke-width="2.3" stroke-linecap="round" d="M-20 -2H-14M-20 3H-14"/>
+  <path stroke="#fff9e6" d="M-21 -5H-13"/>
+ </g>`).join(''),
  sherifs: Array.from({length:6},(_,i)=>`<g transform="rotate(${i*60} 50 50)"><path fill="#f5c655" d="M37 33L50 9 63 33Z"/><path fill="#bc7332" stroke="none" d="M50 11L61 33H50Z"/><circle cx="50" cy="12" r="4" fill="#fff1a7"/></g>`).join('')+
  `<circle cx="50" cy="50" r="23" fill="#ffe59a"/><circle cx="50" cy="50" r="18" fill="#21373e"/><path fill="#ffda71" stroke="none" d="M50 36L54 46 65 46 56 53 59 64 50 57 41 64 44 53 35 46 46 46Z"/>`,
  cosa: `<path fill="none" stroke="#dfbd78" stroke-width="4" d="M47 48Q62 67 41 85"/>
