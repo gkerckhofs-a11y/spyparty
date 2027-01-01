@@ -8,7 +8,7 @@ for(const file of ['app.js','style.css'])fs.copyFileSync(path.join(root,'public/
 const source=fs.readFileSync(path.join(root,'functions/index.js'),'utf8');
 const protocolText=source.slice(source.indexOf('const DEFAULT_PROTOCOLS = ')+26,source.indexOf('\n\nconst FLASH_LOCATION_CODES'));
 const protocols=Function('return '+protocolText)();
-const event=core.createEvent('operation-test',{name:'Opération Vertbois',company:'Soirée d’entreprise',date:'2026-12-04'},protocols);
+const event=core.createEvent('operation-test',{universeId:process.argv[2]||'spy',name:'Opération Vertbois',company:'Soirée d’entreprise',date:'2026-12-04'},protocols);
 const names=['Marie Dupont','Thomas Laurent','Emma Martin','Lucas Dubois','Camille Simon','Hugo Bernard','Louise Petit','Louis Moreau','Chloé Lambert','Jules Michel','Alice François','Arthur Leclerc','Léa Dumont','Gabriel Denis','Manon Robert','Raphaël Leroy'];
 for(const name of names){const [firstName,lastName]=name.split(' ');const {participant:p}=core.register(event,{firstName,lastName,email:firstName.toLowerCase()+'@example.test'});core.presence(event,p.id,true);p.emailStatus='ENVOYÉ';}
 core.transition(event,'start');const player=core.entries(event)[0];core.entries(event).slice(1,8).forEach((p,i)=>event.boards[player.agencyId][p.id]=core.AGENCIES[i%4]);
