@@ -50,10 +50,24 @@ function clueFor(event, p) {
   const kind = signals[(slot + Math.floor(slot / 3) + Math.floor(offset / 3)) % 3];
   return { agencyId, kind, value: event.protocols[agencyId][kind] };
 }
+function validateProtocols(input) {
+  const seen = new Set();
+  return Object.fromEntries(AGENCIES.map(id => [id, Object.fromEntries(signals.map(field => {
+    const value = text(input?.[id]?.[field], 160).replace(/\s+/gu, ' ');
+    const key = value.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!key || seen.has(key)) fail('Les phrases, réponses et gestes doivent être distincts.', 'invalid-argument');
+    seen.add(key);
+    return [field, value];
+  }))]));
+}
 function createEvent(id, input, protocols, now = Date.now()) {
+  const config = worlds.setup(input, AGENCIES, fail);
+  const defaults = config.protocols || protocols;
   return { id, ...settings(input), status: 'INSCRIPTIONS', registrationOpen: true,
     participants: {}, boards: Object.fromEntries(AGENCIES.map(a => [a, {}])),
-    protocols, ...worlds.setup(input, AGENCIES, fail), clueOffsets: Object.fromEntries(AGENCIES.map(a => [a, crypto.randomInt(9)])), revealed: false,
+    universeId:config.universeId, protocolRevision:0,
+    protocols:input.protocols === undefined ? defaults : validateProtocols(input.protocols),
+    clueOffsets: Object.fromEntries(AGENCIES.map(a => [a, crypto.randomInt(9)])), revealed: false,
     result: null, revision: 0, rosterRevision: 0, createdAt: now };
 }
 function register(event, input, now = Date.now(), manual = false) {
@@ -88,6 +102,12 @@ function configure(event, input) {
   if (['EN JEU', 'TERMINÉ'].includes(event.status)) fail('La configuration est figée pendant la partie.');
   const next = settings({ ...event, ...input });
   if (next.maxParticipants < entries(event).length) fail('Capacité inférieure au nombre d’inscrits.');
+  if (input?.protocols !== undefined) {
+    if (input.protocolRevision !== (event.protocolRevision || 0))
+      fail('Les protocoles ont été modifiés ailleurs. Actualisez la régie avant de les modifier.', 'aborted');
+    next.protocols = validateProtocols(input.protocols);
+    next.protocolRevision = (event.protocolRevision || 0) + 1;
+  }
   Object.assign(event, next);
 }
 function assign(event, actorId, targetId, agencyId, now = Date.now()) {
@@ -129,7 +149,7 @@ function transition(event, action, now = Date.now()) {
   } else fail('Action inconnue.', 'invalid-argument');
 }
 function publicEvent(event) {
-  return { ...worlds.publicTheme(event), id: event.id, name: event.name, company: event.company, date: event.date,
+  return { ...worlds.publicTheme(event), protocolRevision:event.protocolRevision||0, id: event.id, name: event.name, company: event.company, date: event.date,
     startTime: event.startTime, endTime: event.endTime, logoUrl: event.logoUrl,
     status: event.status, registrationOpen: event.registrationOpen,
     revealAt: event.revealAt, revealed: event.revealed,
