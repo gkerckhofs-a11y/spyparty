@@ -20,7 +20,33 @@ test('authenticated player cannot invoke organizer mutations or read another dos
 test('registration binds only authenticated email, normalized uniqueness survives concurrent requests',async()=>{const f=fixture();await assert.rejects(f.request('register',{participant:{firstName:'X',lastName:'Y',email:'bob@example.test'}},user('alice')));await Promise.all(Array.from({length:10},()=>signup(f,'alice')));assert.equal(Object.keys(f.docs.get('lightEvents/test').participants).length,1);assert.equal([...f.docs.keys()].filter(p=>p.includes('/emails/')).length,1);});
 test('100 concurrent enrolments stay balanced, private credentials never returned',async()=>{const f=fixture();await Promise.all(Array.from({length:100},(_,i)=>signup(f,'p'+i)));const state=f.docs.get('lightEvents/test');assert.equal(Object.keys(state.participants).length,100);const counts=core.AGENCIES.map(a=>Object.values(state.participants).filter(p=>p.agencyId===a).length);assert.deepEqual(counts,[25,25,25,25]);assert.ok(Object.values(state.participants).every(p=>p.personalToken===undefined&&p.password===undefined));});
 test('manual enrolment claimed only by verified owner, never another account',async()=>{const f=fixture();await f.request('add',{participant:{firstName:'Manual',lastName:'Agent',email:'manual@example.test',present:true}});await assert.rejects(f.request('dossier',{},user('manual',false)));await assert.rejects(f.request('register',{participant:{email:'manual@example.test'}},user('manual',false)));const d=await f.request('dossier',{},user('manual'));assert.equal(d.name,'Manual Agent');const state=f.docs.get('lightEvents/test');const p=Object.values(state.participants)[0];assert.equal(p.uid,'manual');assert.equal(f.docs.get('lightEvents/test/access/manual').agencyId,p.agencyId);await assert.rejects(f.request('dossier',{},user('intruder')));});
-test('unverified self-enrolment stays sealed until verification',async()=>{const f=fixture();await f.request('register',{participant:{firstName:'New',lastName:'Agent',email:'new@example.test'}},user('new',false));await assert.rejects(f.request('dossier',{},user('new',false)));assert.equal((await f.request('dossier',{},user('new'))).name,'New Agent');});
+test('direct registration is bound to the account, even without inbox access',async()=>{
+ const f=fixture(),who=user('new',false);
+ await f.request('register',{participant:{firstName:'New',lastName:'Agent',email:'new@example.test'}},who);
+ const d=await f.request('dossier',{},who);
+ assert.equal(d.name,'New Agent');
+ assert.equal(f.docs.get('lightEvents/test/access/new').boundUid,'new');
+ await assert.rejects(f.request('dossier',{},{...who,uid:'other'}));
+ await assert.rejects(f.request('dossier',{},{...who,token:{email:'other@example.test'}}));
+ assert.equal((await f.request('dossier',{},user('new'))).participantId,d.participantId);
+});
+test('in-person code for manually added participant is temporary, single-use and organizer-only',async()=>{
+ const f=fixture(),who=user('manual',false);
+ await f.request('add',{participant:{firstName:'Manual',lastName:'Agent',email:who.token.email}});
+ const participantId=(await f.request('inspect')).participants[0].id;
+ await assert.rejects(f.request('issueClaim',{participantId},who));
+ const issue=async()=> (await f.request('issueClaim',{participantId})).code;
+ const old=await issue(),code=await issue();
+ await assert.rejects(f.request('dossier',{claimCode:old},who));
+ await assert.rejects(f.request('dossier',{claimCode:code},user('other',false)));
+ assert.equal((await f.request('inspect')).participants[0].claim,undefined);
+ f.docs.get('lightEvents/test').participants[participantId].claim.expires=1;
+ await assert.rejects(f.request('dossier',{claimCode:code},who));
+ const valid=await issue();
+ assert.equal((await f.request('dossier',{claimCode:valid},who)).participantId,participantId);
+ await assert.rejects(f.request('dossier',{claimCode:valid},{...who,uid:'other'}));
+ await assert.rejects(issue());
+});
 test('agency is inferred server-side; arbitrary agency in request cannot write other board',async()=>{const f=fixture();const p=await signup(f,'alice'),q=await signup(f,'bob');for(const row of [p,q])await f.request('presence',{participantId:row.id,present:true});await f.request('start');await f.request('assign',{participantId:q.id,agencyId:'KGB',boardAgency:'SDECE'},user('alice'));const state=f.docs.get('lightEvents/test');assert.equal(state.boards[p.agencyId][q.id],'KGB');for(const a of core.AGENCIES.filter(a=>a!==p.agencyId))assert.equal(state.boards[a][q.id],undefined);});
 test('concurrent writes to different participant rows both survive',async()=>{const f=fixture();const people=[];for(let i=0;i<12;i++){const p=await signup(f,'a'+i);people.push(p);await f.request('presence',{participantId:p.id,present:true});}await f.request('start');const actor=people[0],ally=people.find(p=>p.agencyId===actor.agencyId&&p.id!==actor.id);await Promise.all([f.request('assign',{participantId:ally.id,agencyId:'CIA'},user(actor.uid)),f.request('assign',{participantId:actor.id,agencyId:'KGB'},user(ally.uid))]);const board=f.docs.get('lightEvents/test').boards[actor.agencyId];assert.equal(board[ally.id],'CIA');assert.equal(board[actor.id],'KGB');});
 test('removing during play revokes access and mutations; adding publishes unknown rows',async()=>{const f=fixture();const p=await signup(f,'alice');await f.request('presence',{participantId:p.id,present:true});await f.request('start');await f.request('presence',{participantId:p.id,present:false});assert.equal(f.docs.get('lightEvents/test/access/alice').present,false);await assert.rejects(f.request('assign',{participantId:p.id,agencyId:'SIS'},user('alice')));await f.request('registration',{open:false});await f.request('add',{participant:{firstName:'Late',lastName:'Manual',email:'late@example.test'}});const state=f.docs.get('lightEvents/test'),late=Object.values(state.participants).find(x=>x.email==='late@example.test');for(const a of core.AGENCIES){const b=f.docs.get('lightEvents/test/boards/'+a);assert.ok(b.roster.some(x=>x.id===late.id));assert.equal(b.assignments[late.id],undefined);assert.ok(!b.roster.some(x=>x.id===p.id));}});

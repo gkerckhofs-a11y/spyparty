@@ -26,7 +26,18 @@ after(async()=>{await env.cleanup();});
 const db=(uid='alice',verified=true)=>env.authenticatedContext(uid,{email:`${uid}@example.test`,email_verified:verified}).firestore();
 test('anonymous can view event landing and locked result but nothing private',async()=>{const d=env.unauthenticatedContext().firestore();await assertSucceeds(getDoc(doc(d,'lightEvents/test/public/info')));await assertSucceeds(getDoc(doc(d,'lightEvents/test/public/results')));for(const p of ['lightEvents/test','lightEvents/test/boards/SIS','lightEvents/test/access/alice','lightEvents/test/emails/mail'])await assertFails(getDoc(doc(d,p)));});
 test('verified present member reads own board but not enemy board or private state',async()=>{const d=db();await assertSucceeds(getDoc(doc(d,'lightEvents/test/boards/SIS')));for(const p of ['lightEvents/test/boards/CIA','lightEvents/test','lightEvents/test/access/alice','lightEvents/test/emails/mail','agencies/CIA','config/app'])await assertFails(getDoc(doc(d,p)));});
-test('unverified, absent and foreign-event accounts cannot read board',async()=>{await assertFails(getDoc(doc(db('alice',false),'lightEvents/test/boards/SIS')));await assertFails(getDoc(doc(db('absent'),'lightEvents/test/boards/CIA')));await assertFails(getDoc(doc(db('outsider'),'lightEvents/test/boards/SIS')));});
+test('unverified account needs server binding, presence and the correct board',async()=>{
+ const d=db('direct',false);
+ const put=async fields=>env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'lightEvents/test/access/direct'),fields));
+ const row={agencyId:'SIS',present:true,boundUid:'direct',participantId:'direct-player'};
+ const board=doc(d,'lightEvents/test/boards/SIS');
+ await assertFails(setDoc(doc(d,'lightEvents/test/access/direct'),row));
+ await put({...row,boundUid:'other'});await assertFails(getDoc(board));
+ await put(row);await assertSucceeds(getDoc(board));
+ await assertFails(getDoc(doc(d,'lightEvents/test/boards/CIA')));
+ await put({...row,present:false});await assertFails(getDoc(board));
+});
+test('unbound, absent and foreign-event accounts cannot read board',async()=>{await assertFails(getDoc(doc(db('alice',false),'lightEvents/test/boards/SIS')));await assertFails(getDoc(doc(db('absent'),'lightEvents/test/boards/CIA')));await assertFails(getDoc(doc(db('outsider'),'lightEvents/test/boards/SIS')));});
 test('no client can write boards, public metadata, results or private documents',async()=>{for(const p of ['lightEvents/test/boards/SIS','lightEvents/test/public/info','lightEvents/test/public/results','lightEvents/test/access/alice','lightEvents/test'])await assertFails(setDoc(doc(db(),p),{tampered:true}));});
 test('sealed event blocks even a verified member and cannot expose agency through access',async()=>{await env.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),'lightEvents/sealed'),{revealAt:Date.now()+600000});await setDoc(doc(ctx.firestore(),'lightEvents/sealed/access/alice'),{present:true,agencyId:'SIS'});await setDoc(doc(ctx.firestore(),'lightEvents/sealed/boards/SIS'),{});});await assertFails(getDoc(doc(db(),'lightEvents/sealed/boards/SIS')));await assertFails(getDoc(doc(db(),'lightEvents/sealed/access/alice')));});
 test('two independent authenticated clients receive the same live board change',async()=>{

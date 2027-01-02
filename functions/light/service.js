@@ -22,9 +22,8 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
     return core.email(request.auth.token.email);
   }
   function actor(request, event) {
-    authenticatedEmail(request);
-    if (!request.auth.token.email_verified) core.fail('Validez votre adresse e-mail avant d’ouvrir le dossier.', 'permission-denied');
-    const p = core.entries(event).find(p => p.uid === request.auth.uid);
+    const address = authenticatedEmail(request);
+    const p = core.entries(event).find(p => p.uid === request.auth.uid && p.email === address);
     if (!p) core.fail('Vous n’êtes pas inscrit à cet événement.', 'permission-denied');
     return p.id;
   }
@@ -35,7 +34,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
     for (const agency of core.AGENCIES) tx.set(ref.collection('boards').doc(agency), core.boardView(event, agency));
     tx.set(ref.collection('public').doc('results'), core.finalView(event));
     for (const p of core.entries(event)) if (p.uid && (!previous[p.id] || previous[p.id].uid !== p.uid || previous[p.id].present !== p.present)) tx.set(ref.collection('access').doc(p.uid), {
-      agencyId: p.agencyId, participantId: p.id, present: p.present
+      boundUid: p.uid, agencyId: p.agencyId, participantId: p.id, present: p.present
     });
   }
   async function mutate(eventId, fn) {
@@ -72,6 +71,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
   const api = onCall({ maxInstances: 20 }, async request => {
     try {
       const data = request.data || {}, action = data.action;
+      if (action === 'capabilities') return { directRegistration: true, universes: ['spy','western','mafia'] };
       if (action === 'list') {
         organizer(request);
         const rows = await events.orderBy('createdAt', 'desc').limit(100).get();
@@ -99,10 +99,12 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         if (core.email(data.participant?.email) !== address) core.fail('Utilisez l’adresse du compte connecté.', 'permission-denied');
         await rateLimit(request, eventId);
         return mutate(eventId, (event, tx, ref) => {
+          if (core.entries(event).some(p => p.uid === request.auth.uid && p.email !== address)) core.fail('Ce compte est déjà inscrit.', 'already-exists');
           const { participant, created } = core.register(event, data.participant || {});
           if (participant.uid && participant.uid !== request.auth.uid) core.fail('Cette inscription appartient à un autre compte.', 'permission-denied');
-          if (!participant.uid && !request.auth.token.email_verified && !created) core.fail('Validez votre adresse e-mail.', 'permission-denied');
+          if (!participant.uid && !request.auth.token.email_verified && !created) core.fail('Code de la régie requis.', 'failed-precondition');
           participant.uid = request.auth.uid;
+          delete participant.claim;
           queueMail(event, participant, tx, ref);
           // Never return an identity, token or existence flag to the registration form.
           return { ok: true };
@@ -116,11 +118,21 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
           if (!snap.exists) core.fail('Événement introuvable.', 'not-found');
           const event = snap.data();
           const p = core.entries(event).find(p => p.email === address);
-          if (p && !p.uid && request.auth.token.email_verified) {
+          if (p && !p.uid) {
+            if (core.entries(event).some(other => other.uid === request.auth.uid)) core.fail('Ce compte est déjà inscrit.', 'already-exists');
+            if (!request.auth.token.email_verified) {
+              if (!data.claimCode) core.fail('Code de la régie requis.', 'failed-precondition');
+              const code = String(data.claimCode).trim().toUpperCase();
+              if (!p.claim || p.claim.expires <= Date.now() || digest(code) !== p.claim.hash)
+                core.fail('Code incorrect ou expiré. Demandez un nouveau code à la régie.', 'permission-denied');
+            }
             p.uid = request.auth.uid;
-            tx.set(ref.collection('access').doc(p.uid), { agencyId: p.agencyId, participantId: p.id, present: p.present });
+            tx.update(ref, { [`participants.${p.id}.claim`]: null });
           }
           const id = actor(request, event);
+          tx.set(ref.collection('access').doc(p.uid), {
+            boundUid:p.uid, agencyId:p.agencyId, participantId:p.id, present:p.present
+          });
           event.participants[id].lastConnection = Date.now();
           tx.update(ref, { [`participants.${id}.lastConnection`]: Date.now(), [`participants.${id}.uid`]: request.auth.uid });
           return core.dossier(event, id);
@@ -137,8 +149,8 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         // Tokens are only exposed by the explicit personalLink organizer action.
         const { protocols, ...details } = event;
         return { ...details, participants: core.entries(event).map(p => {
-          const { uid, doubleAgent, clueSlot, ...safe } = p;
-          return safe;
+          const { uid, claim, doubleAgent, clueSlot, ...safe } = p;
+          return { ...safe, needsClaim: !uid };
         }), registrationUrl: `${origin()}/event/${eventId}` };
       }
       if (action === 'personalLink') {
@@ -147,6 +159,13 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         return { url: link(event, event.participants[data.participantId]) };
       }
       return mutate(eventId, (event, tx, ref) => {
+        if (action === 'issueClaim') {
+          const p = event.participants[data.participantId];
+          if (!p?.id || p.uid || event.status === 'TERMINÉ') core.fail('Dossier indisponible ou déjà associé.');
+          const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+          p.claim = { hash:digest(code), expires:Date.now()+15*60*1000 };
+          return {code};
+        }
         if (action === 'configure') core.configure(event, data.settings);
         else if (action === 'presence') core.presence(event, data.participantId, data.present);
         else if (action === 'registration') {
@@ -167,6 +186,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
               tx.delete(ref.collection('access').doc(p.uid));
               p.uid = null;
             }
+            delete p.claim;
             p.email = address; p.emailStatus = 'NON ENVOYÉ';
             // Changing an address does not change agency or personal link.
           }
