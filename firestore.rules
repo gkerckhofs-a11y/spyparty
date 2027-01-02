@@ -112,7 +112,8 @@ service cloud.firestore {
       }
       match /boards/{agencyId} {
         allow read: if request.auth != null
-          && request.auth.token.email_verified == true
+          && (request.auth.token.email_verified == true
+              || get(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid)).data.boundUid == request.auth.uid)
           && exists(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid))
           && get(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid)).data.agencyId == agencyId
           && get(/databases/$(database)/documents/lightEvents/$(eventId)/access/$(request.auth.uid)).data.present == true
