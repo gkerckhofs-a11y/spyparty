@@ -195,8 +195,8 @@ async function playerDossier(){
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));renderTab();});
  bind('refreshDossier','click',()=>busy(null,playerDossier));bind('logout','click',()=>busy(null,async()=>{await auth.signOut();location.hash=`event/${eventId}`;}));renderTab();
  if(dossierData.present){cleanups.push(database.doc(`lightEvents/${eventId}/boards/${dossierData.agencyId}`).onSnapshot(s=>{if(!s.exists)return;boardData=s.data();eventInfo=boardData.event;document.querySelector('#gameStatus')?.replaceChildren(document.createTextNode(eventInfo.status));if(activeTab==='RÉSEAU'){if(document.querySelector('#columns')){renderColumns();const message=document.querySelector('#networkMessage');if(message)message.textContent=`Votre grille est commune à toute votre ${world.noun}. Touchez un nom pour le classer. Seul un coéquipier peut vous classer.`+(eventInfo.status!=='EN JEU'?' La grille est verrouillée.':'');}else renderNetwork();}},()=>{boardData=null;notice('La grille n’est plus accessible. Actualisez votre dossier pour vérifier votre présence.',true);}));}
- const status=eventInfo.status, rosterRevision=eventInfo.rosterRevision, revealAt=eventInfo.revealAt;
- cleanups.push(database.doc(`lightEvents/${eventId}/public/info`).onSnapshot(s=>{if(!s.exists)return;eventInfo=s.data();if(rosterRevision!==eventInfo.rosterRevision||revealAt!==eventInfo.revealAt||(status!==eventInfo.status&&eventInfo.status!=='TERMINÉ')){busy(null,playerDossier);return;}if(status!==eventInfo.status&&eventInfo.status==='TERMINÉ'){notice('Opération terminée. Les grilles sont verrouillées.');if(activeTab==='DOSSIER'||(activeTab==='RÉSEAU'&&!dossierData.present))renderTab();}}));
+ const protocolRevision=received.event.protocolRevision||0, status=eventInfo.status, rosterRevision=eventInfo.rosterRevision, revealAt=eventInfo.revealAt;
+ cleanups.push(database.doc(`lightEvents/${eventId}/public/info`).onSnapshot(s=>{if(!s.exists)return;eventInfo=s.data();if(protocolRevision<(eventInfo.protocolRevision||0))notice("Les consignes ont changé. Relisez votre protocole et votre indice.");if(protocolRevision<(eventInfo.protocolRevision||0)||rosterRevision!==eventInfo.rosterRevision||revealAt!==eventInfo.revealAt||(status!==eventInfo.status&&eventInfo.status!=='TERMINÉ')){busy(null,playerDossier);return;}if(status!==eventInfo.status&&eventInfo.status==='TERMINÉ'){notice('Opération terminée. Les grilles sont verrouillées.');if(activeTab==='DOSSIER'||(activeTab==='RÉSEAU'&&!dossierData.present))renderTab();}}));
 }
 function waitingForLaunch(){
  return eventInfo.status !== 'EN JEU' && eventInfo.status !== 'TERMINÉ';
@@ -224,16 +224,140 @@ function renderColumns(){const el=document.querySelector('#columns');if(!el)retu
 }
 function modal(content){document.querySelector('dialog')?.remove();const dialog=document.createElement('dialog');dialog.innerHTML=content;document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove());return dialog;}
 function choosePerson(id){if(!canAssign(id))return;const p=boardData.roster.find(p=>p.id===id);if(!p)return;const dialog=modal(`<p class="eyebrow">AFFECTER À</p><h2>${esc(p.name)}</h2><div class="choice-grid">${A.map(a=>`<button data-choice="${a}" style="color:var(--text)">${label(a)}</button>`).join('')}<button data-choice="">NON IDENTIFIÉ</button><button id="cancelChoice">ANNULER</button></div>`);dialog.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>busy(b,async()=>{await call('assign',{participantId:id,agencyId:b.dataset.choice||null});dialog.close();}));bind('cancelChoice','click',()=>dialog.close());}
-function settingsForm(e={}){const localTime=e.revealAt?new Date(e.revealAt-new Date(e.revealAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'';return `<form id="settingsForm">${e.id?"":universePicker()}<div class="split"><div><label>Nom de la partie<input name="name" value="${esc(e.name)}" required maxlength="100"></label><label>Entreprise<input name="company" value="${esc(e.company)}" maxlength="120"></label><label>Date<input name="date" type="date" value="${esc(e.date)}"></label><div class="split"><label>Début prévu<input name="startTime" type="time" value="${esc(e.startTime)}"></label><label>Clôture prévue (indicative)<input name="endTime" type="time" value="${esc(e.endTime)}"></label></div><label>Maximum de participants<input name="maxParticipants" type="number" min="1" max="500" value="${e.maxParticipants||200}" required></label><label>Logo client (URL HTTPS, facultatif)<input name="logoUrl" type="url" value="${esc(e.logoUrl)}"></label></div><div><label>Dossier scellé jusqu’au (vide = immédiat)<input name="revealAt" type="datetime-local" value="${localTime}"></label><p class="small muted">Heure locale de votre appareil. Le dossier et l’indice individuel restent scellés jusque-là.</p><label>Points par bonne identification<input type="number" name="pointsCorrect" min="0" max="100" value="${e.pointsCorrect??1}"></label><label>Bonus équipe adverse complète, sans intrus<input type="number" name="pointsComplete" min="0" max="100" value="${e.pointsComplete??3}"></label></div></div><div class="actions"><button class="primary">${e.id?'ENREGISTRER LA CONFIGURATION':'CRÉER L’OPÉRATION'}</button></div></form>`;}
-function parseSettings(form){const s=formData(form);s.revealAt=s.revealAt?new Date(s.revealAt).getTime():0;return s;}
+function protocolEditor(form,event={}){
+ if(!form)return;
+ const box=form.querySelector('#protocols'),body=box.querySelector('[data-body]');
+ const picker=form.elements.universeId;
+ const fields=Object.keys(clueLabels);
+ const drafts=new Map();
+ let catalog,loading=false;
+ const selected=()=>picker?.value||event.universeId||'spy';
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const norm=v=>v.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+ const shuffle=values=>{
+   const copy=values.slice();
+   for(let i=copy.length-1;i>0;i--){
+     const j=Math.floor(Math.random()*(i+1));
+     [copy[i],copy[j]]=[copy[j],copy[i]];
+   }
+   return copy;
+ };
+ function current(){
+   const id=selected();
+   if(!drafts.has(id))drafts.set(id,{rows:clone(event.protocols||catalog[id].defaults),dirty:false});
+   return drafts.get(id);
+ }
+ const message=()=>box.querySelector('[data-message]');
+ function validate(){
+   const groups=new Map();
+   for(const input of body.querySelectorAll('input')){
+     const key=norm(input.value);
+     if(!groups.has(key))groups.set(key,[]);
+     groups.get(key).push(input);
+   }
+   let error='';
+   for(const input of body.querySelectorAll('input')){
+     const key=norm(input.value),prev=groups.get(key).find(other=>other!==input)?.dataset.team;
+     const problem=!key?'Complétez ce signal.':prev?'Signal déjà utilisé par '+prev+'.':'';
+     input.setCustomValidity(problem);
+     input.setAttribute('aria-invalid',String(!!problem));
+     if(problem&&!error)error=input.dataset.team+' · '+problem;
+
+   }
+   message().textContent=error||(current().dirty?'Modifications à enregistrer pour cette partie.':'');
+   message().style.color=error?'#ffab97':'var(--accent)';
+ }
+ function render(){
+   const id=selected(),w=worlds[id],pool=catalog[id],draft=current();
+   const rows=draft.rows;
+   body.innerHTML=`<div class="actions">
+     <button type="button" class="primary" data-draw>TIRER 4 PROTOCOLES</button>
+     <button type="button" data-reset>RÉTABLIR LES VALEURS PAR DÉFAUT</button>
+     <button type="button" data-undo ${draft.undo?'':'disabled'}>ANNULER LE REMPLACEMENT</button>
+    </div><p role="status" data-message></p><div class="split" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">${A.map((a,i)=>{
+      const p=rows[a],name=w.names[i];
+      const logo=w.ids?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(emblem(w.ids[i],COLORS[a])):'/assets/legacy/agency-'+a.toLowerCase()+'-logo.png';
+      return `<section class="panel" style="min-width:0;border-top:3px solid ${COLORS[a]}" data-team="${a}">
+       <h3 style="margin-top:0;color:${COLORS[a]}"><img width="44" height="44" style="vertical-align:middle" alt="" src="${logo}"> ${name}</h3>
+       <label>Dialogue de la bibliothèque<select data-exchange><option value="">Choisir une phrase et sa réponse</option>${pool.exchanges.map((pair,n)=>`<option value="${n}">${esc(pair.approachPhrase)} — ${esc(pair.confirmationPhrase)}</option>`).join('')}</select></label>
+       ${fields.map(field=>`${field==='gesture'?`<label>Geste de la bibliothèque<select data-gesture><option value="">Choisir un geste</option>${pool.gestures.map((g,n)=>`<option value="${n}">${esc(g)}</option>`).join('')}</select></label>`:''}
+       <label>${clueLabels[field]}<input data-signal="${field}" data-team="${name}" required maxlength="160" autocomplete="off" value="${esc(p[field])}"></label>`).join('')}
+      </section>`;
+    }).join('')}</div>`;
+   for(const section of body.querySelectorAll('section[data-team]')){
+     const p=rows[section.dataset.team];
+     const apply=values=>{
+       for(const [field,value] of Object.entries(values)){
+         section.querySelector('[data-signal="'+field+'"]').value=value;p[field]=value;
+       }
+       draft.dirty=true;validate();
+     };
+     section.querySelectorAll('input').forEach(input=>input.oninput=()=>{
+       p[input.dataset.signal]=input.value;draft.dirty=true;validate();
+     });
+     section.querySelector('[data-exchange]').onchange=function(){
+       if(this.value!=='')apply(pool.exchanges[Number(this.value)]);this.value='';
+     };
+     section.querySelector('[data-gesture]').onchange=function(){
+       if(this.value!=='')apply({gesture:pool.gestures[Number(this.value)]});this.value='';
+     };
+   }
+   function replace(next){
+     draft.undo={rows:clone(draft.rows),dirty:draft.dirty};
+     draft.rows=next;draft.dirty=true;render();
+   }
+   body.querySelector('[data-reset]').onclick=()=>replace(clone(pool.defaults));
+   body.querySelector('[data-draw]').onclick=()=>{
+     const pairs=shuffle(pool.exchanges),gestures=shuffle(pool.gestures);
+     replace(Object.fromEntries(A.map((a,i)=>[a,{...pairs[i],gesture:gestures[i]}])));
+   };
+   body.querySelector('[data-undo]').onclick=()=>{
+     if(draft.undo){Object.assign(draft,draft.undo);delete draft.undo;render();}
+   };
+   validate();
+ }
+ async function load(){
+   if(loading||catalog||!box.open)return;
+   loading=true;body.textContent='Ouverture de la bibliothèque…';
+   try{
+     catalog=await call('protocolLibrary');
+     if(form.isConnected)render();
+   }catch(e){
+     catalog=null;
+     body.innerHTML='<p>Bibliothèque indisponible. Les protocoles existants sont conservés.</p><button type="button">RÉESSAYER</button>';
+     body.querySelector('button').onclick=load;
+     notice(errorText(e),true);
+   }finally{loading=false;}
+ }
+ box.ontoggle=load;
+ if(picker)picker.addEventListener('change',()=>{if(catalog)render();});
+ form.addEventListener('invalid',ev=>{if(box.contains(ev.target))box.open=true;},true);
+ form.readProtocols=()=>{
+   if(!catalog||!current().dirty)return {};
+   return {protocols:current().rows,protocolRevision:event.protocolRevision||0};
+ };
+}
+function settingsForm(e={}){const localTime=e.revealAt?new Date(e.revealAt-new Date(e.revealAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'';return `<form id="settingsForm">${e.id?"":universePicker()}<div class="split"><div><label>Nom de la partie<input name="name" value="${esc(e.name)}" required maxlength="100"></label><label>Entreprise<input name="company" value="${esc(e.company)}" maxlength="120"></label><label>Date<input name="date" type="date" value="${esc(e.date)}"></label><div class="split"><label>Début prévu<input name="startTime" type="time" value="${esc(e.startTime)}"></label><label>Clôture prévue (indicative)<input name="endTime" type="time" value="${esc(e.endTime)}"></label></div><label>Maximum de participants<input name="maxParticipants" type="number" min="1" max="500" value="${e.maxParticipants||200}" required></label><label>Logo client (URL HTTPS, facultatif)<input name="logoUrl" type="url" value="${esc(e.logoUrl)}"></label></div><div><label>Dossier scellé jusqu’au (vide = immédiat)<input name="revealAt" type="datetime-local" value="${localTime}"></label><p class="small muted">Heure locale de votre appareil. Le dossier et l’indice individuel restent scellés jusque-là.</p><label>Points par bonne identification<input type="number" name="pointsCorrect" min="0" max="100" value="${e.pointsCorrect??1}"></label><label>Bonus équipe adverse complète, sans intrus<input type="number" name="pointsComplete" min="0" max="100" value="${e.pointsComplete??3}"></label></div></div>
+ <details id="protocols" style="margin-top:24px;border-top:1px solid var(--line);padding-top:18px">
+ <summary style="cursor:pointer;font-weight:bold;color:var(--accent)">Protocoles de reconnaissance</summary>
+ <p>Tirez quatre dialogues et quatre gestes, choisissez-les dans la bibliothèque ou écrivez les vôtres. Chaque réponse accompagne sa phrase. Tous les champs sont modifiables.</p>
+ <p class="muted">Ces choix s’appliquent uniquement à cette partie. Après enregistrement, les indices et les dossiers déjà ouverts se mettent à jour. Les protocoles sont figés au lancement.</p>
+ <div data-body></div></details><div class="actions"><button class="primary">${e.id?'ENREGISTRER LA CONFIGURATION':'CRÉER L’OPÉRATION'}</button></div></form>`;}
+function parseSettings(form){const s={...formData(form),...form.readProtocols()};s.revealAt=s.revealAt?new Date(s.revealAt).getTime():0;return s;}
 async function orgHome(){
  if(!auth.currentUser||(await auth.currentUser.getIdTokenResult()).claims.organizer!==true){app.innerHTML=`<section class="panel narrow"><p class="eyebrow">RÉGIE // ACCÈS RESTREINT</p><h1>Le Centre.</h1><p>Connectez-vous avec votre compte organisateur Spy Party.</p><div class="actions">${button('CONNEXION GOOGLE','google','primary')}</div></section>`;bind('google','click',e=>busy(e.target,async()=>{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());await orgHome();}));return;}
  if(eventId){await orgEvent();return;}
- const events=await call('list');app.innerHTML=`<p class="eyebrow">RÉGIE // SPY PARTY SPECIAL EDITION</p><h1>Vos opérations.</h1><div class="actions">${button('NOUVELLE PARTIE','newEvent','primary')}</div><section id="newSettings" hidden class="panel">${settingsForm()}</section>${events.map(e=>`<article class="panel event-card"><div><small>${worldOf(e).title}</small><h3>${esc(e.name)}</h3><span class="status">${esc(e.status)}</span> <span class="muted">${esc(e.company)} · ${esc(e.date)}</span></div><a class="button" href="#org/${e.id}">OUVRIR LA RÉGIE</a></article>`).join('')||'<p class="muted">Aucune opération Light pour le moment.</p>'}`;previewUniverse();bind('newEvent','click',()=>document.querySelector('#newSettings').hidden=false);bind('settingsForm','submit',e=>{e.preventDefault();busy(e.submitter,async()=>{const result=await call('create',{settings:parseSettings(e.target)});location.hash=`org/${result.id}`;});});
+ const events=await call('list');app.innerHTML=`<p class="eyebrow">RÉGIE // SPY PARTY SPECIAL EDITION</p><h1>Vos opérations.</h1><div class="actions">${button('NOUVELLE PARTIE','newEvent','primary')}</div><section id="newSettings" hidden class="panel">${settingsForm()}</section>${events.map(e=>`<article class="panel event-card"><div><small>${worldOf(e).title}</small><h3>${esc(e.name)}</h3><span class="status">${esc(e.status)}</span> <span class="muted">${esc(e.company)} · ${esc(e.date)}</span></div><a class="button" href="#org/${e.id}">OUVRIR LA RÉGIE</a></article>`).join('')||'<p class="muted">Aucune opération Light pour le moment.</p>'}`;previewUniverse();protocolEditor(document.querySelector('#settingsForm'));bind('newEvent','click',()=>document.querySelector('#newSettings').hidden=false);bind('settingsForm','submit',e=>{e.preventDefault();busy(e.submitter,async()=>{const result=await call('create',{settings:parseSettings(e.target)});location.hash=`org/${result.id}`;});});
 }
 async function orgEvent(){
  orgData=await call('inspect');dress(orgData);const e=orgData,ps=e.participants,present=ps.filter(p=>p.present),closed=e.status==='TERMINÉ',started=['EN JEU','TERMINÉ'].includes(e.status);
- app.innerHTML=`<a href="#org">Toutes les opérations</a><p class="eyebrow" style="margin-top:24px">RÉGIE CONFIDENTIELLE // ${esc(e.status)}</p><h1 style="font-size:48px">${esc(e.name)}</h1><div class="stats"><div class="stat"><strong>${ps.length}</strong>inscrits</div><div class="stat"><strong>${present.length}</strong>présents</div><div class="stat"><strong>${ps.length-present.length}</strong>absents</div></div><div class="agencies">${A.map(a=>`<span class="badge" style="color:${COLORS[a]}">${label(a)} : ${present.filter(p=>p.agencyId===a).length} présents / ${ps.filter(p=>p.agencyId===a).length}</span>`).join('')}</div><section class="panel"><h2>Conduire l’opération</h2><label>Lien d’inscription<input id="registrationLink" readonly value="${esc(e.registrationUrl)}"></label><div class="actions">${button('COPIER LE LIEN','copyRegistration')}${!closed?button(e.registrationOpen?'FERMER LES INSCRIPTIONS':'OUVRIR LES INSCRIPTIONS','toggleRegistration'):''}${!started?button('MARQUER PRÊT','ready'):''}${!started?button('LANCER LA PARTIE','start','primary'):''}${!closed?button('CLÔTURER L’OPÉRATION','close','danger'):''}${closed&&!e.revealed?button('DÉCLASSIFIER LES IDENTITÉS','reveal','primary'):''}<a class="button" target="_blank" rel="noopener" href="/light/#results/${e.id}">ÉCRAN PROJETABLE</a>${button('ACTUALISER','refreshOrg','quiet')}</div><p class="small muted">La clôture fige les présences et les scores. La déclassification révèle les équipes réelles après le classement.</p></section><section class="panel"><h2>Participants</h2><p class="muted">Pendant la partie, retirez les absents avec « Retirer ». Ils sortent des quatre grilles et du score, sans effacer leur historique. Tout ajout en cours de partie apparaît immédiatement parmi les présents.</p><input id="orgSearch" class="search" type="search" placeholder="Rechercher un nom ou un e-mail" aria-label="Rechercher un participant"><div class="table-wrap" id="participantsTable"></div>${!closed?`<details><summary>AJOUTER UN PARTICIPANT MANUELLEMENT</summary><form id="manualForm"><div class="split"><label>Prénom<input name="firstName" required maxlength="60"></label><label>Nom<input name="lastName" required maxlength="60"></label></div><label>E-mail<input name="email" type="email" required></label>${!started?'<label class="check"><input name="present" type="checkbox" checked>Présent</label>':''}<p class="small muted">Le participant choisira son mot de passe. Si un code lui est demandé, utilisez « Code personnel » sur sa ligne. Ne saisissez pas de mot de passe à sa place.</p><div class="actions"><button class="primary">AJOUTER ET ENVOYER LE DOSSIER</button></div></form></details>`:''}</section><section class="panel"><h2>Grilles confidentielles</h2><label>Consulter la grille<select id="inspectAgency">${A.map(a=>`<option value="${a}">${label(a)}</option>`).join('')}</select></label><div id="inspectBoard" class="table-wrap"></div></section>${!started?`<details class="panel"><summary>CONFIGURATION DE L’ÉVÉNEMENT</summary>${settingsForm(e)}</details>`:''}`;
+ app.innerHTML=`<a href="#org">Toutes les opérations</a><p class="eyebrow" style="margin-top:24px">RÉGIE CONFIDENTIELLE // ${esc(e.status)}</p><h1 style="font-size:48px">${esc(e.name)}</h1><div class="stats"><div class="stat"><strong>${ps.length}</strong>inscrits</div><div class="stat"><strong>${present.length}</strong>présents</div><div class="stat"><strong>${ps.length-present.length}</strong>absents</div></div><div class="agencies">${A.map(a=>`<span class="badge" style="color:${COLORS[a]}">${label(a)} : ${present.filter(p=>p.agencyId===a).length} présents / ${ps.filter(p=>p.agencyId===a).length}</span>`).join('')}</div><section class="panel"><h2>Conduire l’opération</h2><label>Lien d’inscription<input id="registrationLink" readonly value="${esc(e.registrationUrl)}"></label><div class="actions">${button('COPIER LE LIEN','copyRegistration')}${!closed?button(e.registrationOpen?'FERMER LES INSCRIPTIONS':'OUVRIR LES INSCRIPTIONS','toggleRegistration'):''}${!started?button('PROTOCOLES DE RECONNAISSANCE','openProtocols'):''}${!started?button('MARQUER PRÊT','ready'):''}${!started?button('LANCER LA PARTIE','start','primary'):''}${!closed?button('CLÔTURER L’OPÉRATION','close','danger'):''}${closed&&!e.revealed?button('DÉCLASSIFIER LES IDENTITÉS','reveal','primary'):''}<a class="button" target="_blank" rel="noopener" href="/light/#results/${e.id}">ÉCRAN PROJETABLE</a>${button('ACTUALISER','refreshOrg','quiet')}</div><p class="small muted">La clôture fige les présences et les scores. La déclassification révèle les équipes réelles après le classement.</p></section><section class="panel"><h2>Participants</h2><p class="muted">Pendant la partie, retirez les absents avec « Retirer ». Ils sortent des quatre grilles et du score, sans effacer leur historique. Tout ajout en cours de partie apparaît immédiatement parmi les présents.</p><input id="orgSearch" class="search" type="search" placeholder="Rechercher un nom ou un e-mail" aria-label="Rechercher un participant"><div class="table-wrap" id="participantsTable"></div>${!closed?`<details><summary>AJOUTER UN PARTICIPANT MANUELLEMENT</summary><form id="manualForm"><div class="split"><label>Prénom<input name="firstName" required maxlength="60"></label><label>Nom<input name="lastName" required maxlength="60"></label></div><label>E-mail<input name="email" type="email" required></label>${!started?'<label class="check"><input name="present" type="checkbox" checked>Présent</label>':''}<p class="small muted">Le participant choisira son mot de passe. Si un code lui est demandé, utilisez « Code personnel » sur sa ligne. Ne saisissez pas de mot de passe à sa place.</p><div class="actions"><button class="primary">AJOUTER ET ENVOYER LE DOSSIER</button></div></form></details>`:''}</section><section class="panel"><h2>Grilles confidentielles</h2><label>Consulter la grille<select id="inspectAgency">${A.map(a=>`<option value="${a}">${label(a)}</option>`).join('')}</select></label><div id="inspectBoard" class="table-wrap"></div></section>${!started?`<details class="panel"><summary>CONFIGURATION DE L’ÉVÉNEMENT</summary>${settingsForm(e)}</details>`:''}`;
+ protocolEditor(document.querySelector('#settingsForm'),e);
+ bind('openProtocols','click',()=>{
+   const box=document.querySelector('#protocols');
+   box.parentElement.closest('details').open=true;box.open=true;
+   box.scrollIntoView?.({block:'start'});
+ });
  renderParticipants('');bind('orgSearch','input',ev=>renderParticipants(ev.target.value));bind('refreshOrg','click',ev=>busy(ev.target,orgEvent));
  bind('copyRegistration','click',ev=>busy(ev.target,async()=>{await navigator.clipboard.writeText(e.registrationUrl);notice('Lien copié.');}));
  bind('toggleRegistration','click',ev=>orgAction(ev.target,'registration',{open:!e.registrationOpen}));
@@ -242,7 +366,7 @@ async function orgEvent(){
  bind('settingsForm','submit',ev=>{ev.preventDefault();orgAction(ev.submitter,'configure',{settings:parseSettings(ev.target)});});
  bind('inspectAgency','change',renderInspect);renderInspect();
 }
-async function orgAction(button,action,data={}){await busy(button,async()=>{await call(action,data);await orgEvent();});}
+async function orgAction(button,action,data={}){await busy(button,async()=>{await call(action,data);await orgEvent();if(action==='configure')notice('Configuration enregistrée.');});}
 function renderParticipants(search){const e=orgData,started=['EN JEU','TERMINÉ'].includes(e.status),closed=e.status==='TERMINÉ';const ps=e.participants.filter(p=>`${p.firstName} ${p.lastName} ${p.email}`.toLowerCase().includes(search.toLowerCase()));document.querySelector('#participantsTable').innerHTML=`<table><thead><tr><th>Participant</th><th>Équipe réelle</th><th>E-mail</th><th>Dernière connexion</th><th>Présence / actions</th></tr></thead><tbody>${ps.map(p=>`<tr><td><strong>${esc(p.firstName+' '+p.lastName)}</strong><br><span class="muted">${esc(p.email)}</span></td><td style="color:${COLORS[p.agencyId]}">${label(p.agencyId)}</td><td>${esc(p.emailStatus)}<br><button data-resend="${p.id}">RENVOYER</button></td><td>${p.lastConnection?esc(new Date(p.lastConnection).toLocaleString('fr-BE')):'Jamais'}</td><td>${p.present?'PRÉSENT':'ABSENT'}<div class="actions">${!closed?`<button data-presence="${p.id}" class="${p.present?'danger':''}">${p.present?'RETIRER':'MARQUER PRÉSENT'}</button>`:''}<button data-link="${p.id}">LIEN DU DOSSIER</button>${p.needsClaim&&!closed?`<button data-claim="${p.id}">CODE PERSONNEL</button>`:''}${!started?`<button data-edit="${p.id}">MODIFIER</button>`:''}</div></td></tr>`).join('')}</tbody></table>`;
  document.querySelectorAll('[data-claim]').forEach(b=>b.onclick=()=>busy(b,async()=>{
   const p=e.participants.find(p=>p.id===b.dataset.claim);
@@ -252,7 +376,7 @@ function renderParticipants(search){const e=orgData,started=['EN JEU','TERMINÉ'
  }));
  document.querySelectorAll('[data-presence]').forEach(b=>b.onclick=()=>{const p=e.participants.find(p=>p.id===b.dataset.presence);orgAction(b,'presence',{participantId:p.id,present:!p.present});});document.querySelectorAll('[data-resend]').forEach(b=>b.onclick=()=>orgAction(b,'resend',{participantId:b.dataset.resend}));document.querySelectorAll('[data-link]').forEach(b=>b.onclick=()=>busy(b,async()=>{const result=await call('personalLink',{participantId:b.dataset.link});await navigator.clipboard.writeText(result.url);notice('Lien du dossier copié. Connexion personnelle requise.');}));document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editParticipant(b.dataset.edit));
 }
-function editParticipant(id){const p=orgData.participants.find(p=>p.id===id);const dialog=modal(`<h2>Identité du participant</h2><form id="editForm"><label>Prénom<input name="firstName" value="${esc(p.firstName)}" required maxlength="60"></label><label>Nom<input name="lastName" value="${esc(p.lastName)}" required maxlength="60"></label><label>E-mail<input name="email" type="email" value="${esc(p.email)}" required></label><p class="small muted">Votre équipe reste inchangée. Une nouvelle adresse doit être confirmée par son titulaire.</p><div class="actions"><button class="primary">ENREGISTRER</button><button type="button" id="cancelEdit">ANNULER</button></div></form>`);bind('cancelEdit','click',()=>dialog.close());bind('editForm','submit',ev=>{ev.preventDefault();busy(ev.submitter,async()=>{await call('edit',{participantId:id,participant:formData(ev.target)});dialog.close();await orgEvent();});});}
+function editParticipant(id){const p=orgData.participants.find(p=>p.id===id);const dialog=modal(`<h2>Identité du participant</h2><form id="editForm"><label>Prénom<input name="firstName" value="${esc(p.firstName)}" required maxlength="60"></label><label>Nom<input name="lastName" value="${esc(p.lastName)}" required maxlength="60"></label><label>E-mail<input name="email" type="email" value="${esc(p.email)}" required></label><p class="small muted">Votre équipe reste inchangée. Une nouvelle adresse doit être confirmée par son titulaire.</p><div class="actions"><button class="primary">ENREGISTRER</button><button type="button" id="cancelEdit">ANNULER</button></div></form>`);bind('cancelEdit','click',()=>dialog.close());bind('editForm','submit',ev=>{ev.preventDefault();busy(ev.submitter,async()=>{await call('edit',{participantId:id,participant:formData(ev.target)});dialog.close();await orgEvent();if(action==='configure')notice('Configuration enregistrée.');});});}
 function renderInspect(){const a=document.querySelector('#inspectAgency').value;document.querySelector('#inspectBoard').innerHTML=`<table><thead><tr><th>Participant présent</th><th>Hypothèse ${label(a)}</th><th>Équipe réelle</th></tr></thead><tbody>${orgData.participants.filter(p=>p.present).map(p=>`<tr><td>${esc(p.firstName+' '+p.lastName)}</td><td>${label(orgData.boards[a][p.id])}</td><td>${label(p.agencyId)}</td></tr>`).join('')}</tbody></table>`;}
 function renderResults(r){
  if(r?.closed)dress(r);
