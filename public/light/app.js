@@ -227,6 +227,18 @@ function choosePerson(id){if(!canAssign(id))return;const p=boardData.roster.find
 function protocolEditor(form,event={}){
  if(!form)return;
  const box=form.querySelector('#protocols'),body=box.querySelector('[data-body]');
+ // During a rolling deployment, never offer edits to a server that ignores them.
+ const shortcut=document.querySelector('#openProtocols');
+ function available(ok){
+   box.hidden=!ok;
+   if(shortcut)shortcut.style.display=ok?'':'none';
+ }
+ if(event.id)available(!!event.protocols);
+ else{
+   available(false);
+   call('capabilities').then(c=>available(c?.protocolEditor===true))
+     .catch(()=>notice('Bibliothèque indisponible. Actualisez la régie pour réessayer.',true));
+ }
  const picker=form.elements.universeId;
  const fields=Object.keys(clueLabels);
  const drafts=new Map();
