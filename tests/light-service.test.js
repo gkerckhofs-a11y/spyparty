@@ -52,3 +52,60 @@ test('concurrent writes to different participant rows both survive',async()=>{co
 test('removing during play revokes access and mutations; adding publishes unknown rows',async()=>{const f=fixture();const p=await signup(f,'alice');await f.request('presence',{participantId:p.id,present:true});await f.request('start');await f.request('presence',{participantId:p.id,present:false});assert.equal(f.docs.get('lightEvents/test/access/alice').present,false);await assert.rejects(f.request('assign',{participantId:p.id,agencyId:'SIS'},user('alice')));await f.request('registration',{open:false});await f.request('add',{participant:{firstName:'Late',lastName:'Manual',email:'late@example.test'}});const state=f.docs.get('lightEvents/test'),late=Object.values(state.participants).find(x=>x.email==='late@example.test');for(const a of core.AGENCIES){const b=f.docs.get('lightEvents/test/boards/'+a);assert.ok(b.roster.some(x=>x.id===late.id));assert.equal(b.assignments[late.id],undefined);assert.ok(!b.roster.some(x=>x.id===p.id));}});
 test('edited address revokes previous access and retains agency',async()=>{const f=fixture();const p=await signup(f,'alice');await f.request('edit',{participantId:p.id,participant:{firstName:'Alice',lastName:'Agent',email:'replacement@example.test'}});assert.equal(f.docs.has('lightEvents/test/access/alice'),false);await assert.rejects(f.request('dossier',{},user('alice')));const d=await f.request('dossier',{},user('replacement'));assert.equal(d.agencyId,p.agencyId);});
 test('closure beats late writes and is idempotent; reveal excludes emails',async()=>{const f=fixture();const p=await signup(f,'alice');await f.request('presence',{participantId:p.id,present:true});await f.request('start');await assert.rejects(f.request('assign',{participantId:p.id,agencyId:p.agencyId,actorId:'fake'},user('alice')));await f.request('close');const result=JSON.stringify(f.docs.get('lightEvents/test/public/results'));await f.request('close');assert.equal(JSON.stringify(f.docs.get('lightEvents/test/public/results')),result);await assert.rejects(f.request('assign',{participantId:p.id,agencyId:'CIA'},user('alice')));await assert.rejects(f.request('presence',{participantId:p.id,present:false}));await f.request('reveal');assert.ok(!JSON.stringify(f.docs.get('lightEvents/test/public/results')).includes('@example.test'));});
+
+test('protocol library and full event protocols are organizer-only',async()=>{
+ const f=fixture();
+ for(const who of [null,user('alice'),{uid:'limited',token:{organizer:true,lightOnly:true}}])
+   await assert.rejects(f.request('protocolLibrary',{},who));
+ const catalog=await f.request('protocolLibrary');
+ assert.deepEqual(Object.keys(catalog).sort(),['mafia','spy','western']);
+ const all=[];
+ for(const pool of Object.values(catalog)){
+  assert.equal(pool.exchanges.length,16);
+  assert.equal(pool.gestures.length,16);
+  const values=pool.exchanges.flatMap(Object.values).concat(pool.gestures);
+  const keys=values.map(v=>v.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,''));
+  assert.equal(new Set(keys).size,48);
+  assert.ok(values.every(v=>v.length<=160&&v.trim()));
+  all.push(...pool.exchanges.map(x=>x.approachPhrase));
+ }
+ assert.equal(new Set(all).size,48);
+ const p=await signup(f,'alice');
+ const orgView=await f.request('inspect');
+ assert.deepEqual(orgView.protocols,catalog.spy.defaults);
+ for(const row of [await f.request('dossier',{},user('alice')),f.docs.get('lightEvents/test/public/info'),f.docs.get('lightEvents/test/boards/'+p.agencyId)]){
+  assert.equal(row.protocols,undefined);
+  assert.ok(!JSON.stringify(row).includes(all[0]));
+ }
+});
+
+for(const universeId of ['spy','western','mafia'])test(universeId+' custom creation, editing and restoring keep other events unchanged',async()=>{
+ const f=fixture(),pool=(await f.request('protocolLibrary'))[universeId];
+ const select=start=>Object.fromEntries(core.AGENCIES.map((id,i)=>[id,{...pool.exchanges[start+i],gesture:pool.gestures[start+i]}]));
+ const first=select(0),second=select(4);
+ const {id}=await f.request('create',{settings:{name:'Demo',universeId,protocols:first}});
+ const {id:other}=await f.request('create',{settings:{name:'Control',universeId}});
+ const req=(action,data={},who)=>f.request(action,{eventId:id,...data},who);
+ assert.deepEqual((await req('inspect')).protocols,first);
+ const who=user('alice',false);
+ await req('register',{participant:{email:who.token.email,firstName:'Alice',lastName:'Agent'}},who);
+ const before=await req('dossier',{},who);
+ const save=(protocols,protocolRevision,auth)=>req('configure',{settings:{protocols,protocolRevision}},auth);
+ await assert.rejects(save(second,0,who));
+ await req('ready');
+ await save(second,0);
+ const d=await req('dossier',{},who);
+ assert.deepEqual(d.protocol,second[d.agencyId]);
+ assert.equal(d.clue.kind,before.clue.kind);
+ assert.equal(d.clue.agencyId,before.clue.agencyId);
+ assert.equal(d.clue.value,second[d.clue.agencyId][d.clue.kind]);
+ assert.notEqual(d.clue.value,before.clue.value);
+ assert.equal(f.docs.get('lightEvents/'+id+'/public/info').protocolRevision,1);
+ assert.deepEqual((await f.request('inspect',{eventId:other})).protocols,pool.defaults);
+ await assert.rejects(save(first,0),{code:'aborted'});
+ await save(pool.defaults,1);
+ assert.deepEqual((await req('inspect')).protocols,pool.defaults);
+ await req('start');await assert.rejects(save(first,2));
+ await req('close');await assert.rejects(save(first,2));
+ assert.deepEqual((await req('inspect')).protocols,pool.defaults);
+});
