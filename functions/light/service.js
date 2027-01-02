@@ -68,10 +68,18 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
       tx.set(ref, { count: count + 1, expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 86400000) });
     }, { maxAttempts: 8 });
   }
+  async function spyDefaults() {
+        const agencies = await db.collection('agencies').get();
+        return Object.fromEntries(core.AGENCIES.map(a => [a, recognitionProtocolFor(a, agencies.docs.find(d => d.id === a)?.data() || {})]));
+  }
   const api = onCall({ maxInstances: 20 }, async request => {
     try {
       const data = request.data || {}, action = data.action;
-      if (action === 'capabilities') return { directRegistration: true, universes: ['spy','western','mafia'] };
+      if (action === 'capabilities') return { directRegistration: true, protocolEditor: true, universes: ['spy','western','mafia'] };
+      if (action === 'protocolLibrary') {
+        organizer(request);
+        return worlds.catalog(await spyDefaults(), core.AGENCIES, core.fail);
+      }
       if (action === 'list') {
         organizer(request);
         const rows = await events.orderBy('createdAt', 'desc').limit(100).get();
@@ -81,8 +89,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         organizer(request);
         const slug = core.text(data.settings?.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'operation';
         const id = `${slug}-${crypto.randomBytes(4).toString('hex')}`;
-        const agencies = await db.collection('agencies').get();
-        const protocols = Object.fromEntries(core.AGENCIES.map(a => [a, recognitionProtocolFor(a, agencies.docs.find(d => d.id === a)?.data() || {})]));
+        const protocols = await spyDefaults();
         const event = core.createEvent(id, data.settings, protocols);
         await db.runTransaction(async tx => {
           const ref = events.doc(id);
@@ -147,7 +154,7 @@ module.exports = function lightService(admin, recognitionProtocolFor) {
         if (!snap.exists) core.fail('Événement introuvable.', 'not-found');
         const event = snap.data();
         // Tokens are only exposed by the explicit personalLink organizer action.
-        const { protocols, ...details } = event;
+        const details = event;
         return { ...details, participants: core.entries(event).map(p => {
           const { uid, claim, doubleAgent, clueSlot, ...safe } = p;
           return { ...safe, needsClaim: !uid };
