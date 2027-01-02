@@ -10,7 +10,7 @@ test('real Firestore transactions: simultaneous registration, no lost board writ
  const facade={firestore:Object.assign(()=>database,{Timestamp:admin.firestore.Timestamp})};
  const api=service(facade,a=>({approachPhrase:a+' phrase',confirmationPhrase:a+' response',gesture:a+' gesture'})).lightApi;
  const org={uid:'org',token:{organizer:true,email:'org@example.test',email_verified:true}};
- const auth=i=>({uid:'integration-'+i,token:{email:`integration-${i}@example.test`,email_verified:true}});
+ const auth=i=>({uid:'integration-'+i,token:{email:`integration-${i}@example.test`,email_verified:false}});
  const eventId='integration-'+Date.now();
  const req=(action,extra={},who=org)=>api.run({data:{action,eventId,...extra},auth:who,rawRequest:{ip:'127.0.0.1'}});
  const ref=database.doc('lightEvents/'+eventId);
