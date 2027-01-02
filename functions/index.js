@@ -9191,3 +9191,7 @@ exports.getMyMissionRoute08 = onCall(async request => {
   };
 });
 // === BUILD 0.8 RANDOM ROUTES END ===
+
+
+// Spy Party Light: isolated collections, routes and exports.
+Object.assign(exports, require("./light/service")(admin, recognitionProtocolFor));

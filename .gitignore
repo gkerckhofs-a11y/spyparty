@@ -4,3 +4,9 @@ firebase-debug.log
 firestore-debug.log
 *.local
 .DS_Store
+
+# Local-only Light validation/preview artifacts
+dist/
+.openai/
+*-debug.log
+

@@ -1,0 +1,26 @@
+name: Spy Party Light checks
+on:
+  pull_request:
+    paths: ['functions/**', 'public/light/**', 'tests/**', 'firestore.rules', 'firebase*.json', 'package*.json', '.github/workflows/light-tests.yml']
+  push:
+    branches: ['main', 'feature/spy-party-light']
+permissions:
+  contents: read
+jobs:
+  light:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: node --check public/light/app.js && node --check functions/index.js
+      - run: npm test
+      - run: npm run test:emulators
