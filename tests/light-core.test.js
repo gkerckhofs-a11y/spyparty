@@ -89,3 +89,20 @@ test('existing Spy Party records retain identity and unknown universes are refus
  assert.equal(c.publicEvent(e).universeId,'spy');
  assert.throws(()=>c.createEvent('bad',{name:'Test',universeId:'unknown'},protocols));
 });
+
+test('protocol updates require all twelve distinct signals and reject invalid edits atomically',()=>{
+ const e=event(),prior=structuredClone(e);
+ for(const val of ['','...','x'.repeat(161),null,42,'  cia APPROACH!! ', 'SIS gesture']){
+   const next=structuredClone(protocols);next.KGB.approachPhrase=val;
+   assert.throws(()=>c.configure(e,{name:'Invalid',protocols:next,protocolRevision:0}));
+   assert.deepEqual(e,prior);
+ }
+ assert.throws(()=>c.createEvent('bad',{name:'Bad',protocols:{}},protocols));
+ delete e.protocolRevision;
+ c.configure(e,{protocols,protocolRevision:0});
+ assert.equal(e.protocolRevision,1);
+ const p=c.entries(e)[0];
+ e.revealAt=100;
+ assert.equal(c.dossier(e,p.id,99).clue,undefined);
+ assert.ok(c.dossier(e,p.id,100).clue);
+});
